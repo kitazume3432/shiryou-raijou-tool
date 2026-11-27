@@ -1066,6 +1066,21 @@
           </select>
         </div>
       </div>
+      <div id="st-subsidy-fields" class="hidden full-w">
+        <div class="full-w" style="margin-top:8px;">
+          <label>補助金の種類 <span style="color:#b33; font-weight:400; font-size:11.5px;">必須</span></label>
+          <select id="st-subsidy-type">
+            <option value="">選択してください</option>
+            <option value="みらいエコ補助金">①みらいエコ補助金</option>
+            <option value="ぐんま県産材補助金">②ぐんま県産材補助金</option>
+            <option value="その他">③その他</option>
+          </select>
+        </div>
+        <div class="hidden full-w" id="st-subsidy-other-wrap">
+          <label>「その他」の補助金名 <span style="color:#b33; font-weight:400; font-size:11.5px;">必須</span></label>
+          <input type="text" id="st-subsidy-other" placeholder="補助金の名前を入力してください">
+        </div>
+      </div>
       <button type="button" id="form-stage-submit-btn" class="btn-primary">進捗を保存</button>
     </form>
     <div class="section-title">最近の進捗登録</div>
@@ -1805,7 +1820,7 @@ function stageBreakdownHtml(list){
 function buildShinchokuMonthTable(items){
   const wrap = document.createElement('div'); wrap.className = 'list-table-wrap';
   const table = document.createElement('table'); table.className = 'list-table grid-lines';
-  table.innerHTML = `<thead><tr><th>日付</th><th>氏名</th><th>担当</th><th>金額</th><th>きっかけ</th><th>紹介</th><th>土地</th><th></th></tr></thead>`;
+  table.innerHTML = `<thead><tr><th>日付</th><th>氏名</th><th>担当</th><th>金額</th><th>きっかけ</th><th>紹介</th><th>土地</th><th>補助金</th><th></th></tr></thead>`;
   const tbody = document.createElement('tbody');
   items.forEach(it=>{
     const tr = document.createElement('tr'); tr.className = 'row-clickable'; tr.title = 'クリックして編集';
@@ -1818,7 +1833,7 @@ function buildShinchokuMonthTable(items){
       + `<td class="num-col">${isContract ? escapeHtml(formatAmountYen(it.amount)) : ''}</td>`
       + `<td class="wrap">${isContract ? escapeHtml(canonTrigger(it.trigger, it.triggerOther)) + (it.triggerOther ? '(' + escapeHtml(it.triggerOther) + ')' : '') : ''}</td>`
       + `<td class="ctr">${isContract && it.referral ? '○' : ''}</td>`
-      + `<td>${escapeHtml(stageLandText(it))}</td><td></td>`;
+      + `<td>${escapeHtml(stageLandText(it))}</td><td>${escapeHtml(stageSubsidyText(it))}</td><td></td>`;
     tr.addEventListener('click', ()=>editStage(it.id));
     const delBtn = document.createElement('button'); delBtn.className = 'del'; delBtn.textContent = '削除';
     delBtn.onclick = async (ev)=>{ ev.stopPropagation(); if(await customConfirm(it.name+'の記録を削除しますか')){ await deleteRecord('shinchoku', it.id); renderDashboard(); } };
@@ -2423,6 +2438,11 @@ function stageStaffText(it){
   }
   return `担当:${it.staff||''}`;
 }
+// 補助金の種類（ステージが「補助金」のときだけ）。その他は入力した名前も表示する
+function stageSubsidyText(it){
+  if(it.stage !== '補助金' || !it.subsidyType) return '';
+  return it.subsidyType === 'その他' ? 'その他' + (it.subsidyOther ? '（' + it.subsidyOther + '）' : '') : it.subsidyType;
+}
 function stageLandText(it){
   // 土地の質問があるのは建築申込・請負契約だけ。他のステージでは何も表示しない
   if(!STAGES_WITH_LAND.includes(it.stage)) return '';
@@ -2440,6 +2460,7 @@ function shinchokuColumns(stage){
   const land = {h:'土地', f:it=>escapeHtml(stageLandText(it))};
   if(STAGES_WITH_APO_EXEC.includes(stage)) return [date, name, apo, exe];
   if(stage === '建築申込') return [date, name, staff, land];
+  if(stage === '補助金') return [date, name, staff, {h:'補助金の種類', f:it=>escapeHtml(stageSubsidyText(it)) || '<span class="z">·</span>'}];
   if(stage === '請負契約') return [date, name, staff,
     {h:'金額', f:it=>escapeHtml(formatAmountYen(it.amount)), cls:'num-col'},
     {h:'きっかけ', f:it=>escapeHtml(canonTrigger(it.trigger, it.triggerOther))+(it.triggerOther?'('+escapeHtml(it.triggerOther)+')':'')},
@@ -2466,6 +2487,11 @@ function buildShinchokuTableWrap(filtered){
     if(stage === '請負契約'){
       const total = items.reduce((sum,it)=>sum + parseAmount(it.amount), 0);
       if(total > 0) summaryExtra = `／合計 ¥${total.toLocaleString('ja-JP')}`;
+    }
+    if(stage === '補助金'){   // 種類別の件数（例：みらいエコ 2・ぐんま県産材 1・その他 1）
+      const kinds = {};
+      items.forEach(it=>{ const k = it.subsidyType ? it.subsidyType.replace('補助金', '') : '未入力'; kinds[k] = (kinds[k] || 0) + 1; });
+      summaryExtra = '／' + Object.keys(kinds).map(k=>`${k} ${kinds[k]}`).join('・');
     }
     const summary = document.createElement('summary');
     summary.className = 'agg-group-summary';
@@ -2648,7 +2674,7 @@ function buildSimpleCardDiv(kind, it){
   } else {
     div.innerHTML = `
       <div class="top"><span class="name">${it.name||''}</span><span class="date">${it.date||''}</span></div>
-      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}</div>
+      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}${stageSubsidyText(it)?' ／ '+escapeHtml(stageSubsidyText(it)):''}</div>
     `;
   }
   const del = document.createElement('button'); del.className='del'; del.textContent='削除';
@@ -3917,6 +3943,9 @@ async function editStage(id){
   document.getElementById('st-land-option').value = rec.landOption || '';
   document.getElementById('st-appointment-staff').value = rec.appointmentStaff || '';
   document.getElementById('st-execution-staff').value = rec.executionStaff || '';
+  document.getElementById('st-subsidy-type').value = rec.subsidyType || '';
+  document.getElementById('st-subsidy-type').dispatchEvent(new Event('change'));
+  document.getElementById('st-subsidy-other').value = rec.subsidyOther || '';
   document.getElementById('form-stage-submit-btn').textContent = '進捗を更新';
   toast('編集モードです。内容を修正して「進捗を更新」を押してください');
 }
@@ -4589,6 +4618,14 @@ function updateStageFieldVisibility(){
     document.getElementById('st-land-option-wrap').classList.add('hidden');
   }
 
+  const isSubsidy = document.getElementById('st-stage').value === '補助金';
+  document.getElementById('st-subsidy-fields').classList.toggle('hidden', !isSubsidy);
+  if(!isSubsidy){
+    document.getElementById('st-subsidy-type').value = '';
+    document.getElementById('st-subsidy-other').value = '';
+    document.getElementById('st-subsidy-other-wrap').classList.add('hidden');
+  }
+
   const isFunding = ['資金計画','プラン'].includes(document.getElementById('st-stage').value);
   document.getElementById('st-appointment-fields').classList.toggle('hidden', !isFunding);
   document.getElementById('st-staff-wrap').classList.toggle('hidden', isFunding);
@@ -4602,6 +4639,11 @@ document.getElementById('st-land-check').addEventListener('change', ()=>{
   const isOwned = document.getElementById('st-land-check').checked;
   document.getElementById('st-land-option-wrap').classList.toggle('hidden', !isOwned);
   if(!isOwned) document.getElementById('st-land-option').value = '';
+});
+document.getElementById('st-subsidy-type').addEventListener('change', ()=>{
+  const isOther = document.getElementById('st-subsidy-type').value === 'その他';
+  document.getElementById('st-subsidy-other-wrap').classList.toggle('hidden', !isOther);
+  if(!isOther) document.getElementById('st-subsidy-other').value = '';
 });
 document.getElementById('st-name').addEventListener('change', autoFillContractTrigger);
 document.getElementById('st-trigger').addEventListener('change', ()=>{
@@ -5052,7 +5094,7 @@ async function renderStageRecent(){
     const div = document.createElement('div'); div.className = 'listitem';
     div.innerHTML = `
       <div class="top"><span class="name">${it.name||''}</span><span class="date">${it.date||''}</span></div>
-      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}</div>
+      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}${stageSubsidyText(it)?' ／ '+escapeHtml(stageSubsidyText(it)):''}</div>
     `;
     const del = document.createElement('button'); del.className='del'; del.textContent='削除';
     del.onclick = async ()=>{ if(await customConfirm(it.name+'の進捗記録を削除しますか')){ await deleteRecord('shinchoku', it.id); renderStageRecent(); } };
@@ -5070,6 +5112,12 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
       if(!landOption){ toast('「土地の取得方法」を選択してください'); document.getElementById('st-land-option').focus(); return; }
     }
   }
+  const subsidyType = stage === '補助金' ? document.getElementById('st-subsidy-type').value : '';
+  const subsidyOther = (subsidyType === 'その他') ? document.getElementById('st-subsidy-other').value.trim() : '';
+  if(stage === '補助金'){
+    if(!subsidyType){ toast('「補助金の種類」を選択してください'); document.getElementById('st-subsidy-type').focus(); return; }
+    if(subsidyType === 'その他' && !subsidyOther){ toast('「その他」の補助金名を入力してください'); document.getElementById('st-subsidy-other').focus(); return; }
+  }
   const rec = {
     name: document.getElementById('st-name').value,
     stage: stage,
@@ -5082,9 +5130,12 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
     landOwned: document.getElementById('st-land-check').checked,
     landOption: document.getElementById('st-land-option').value,
     appointmentStaff: document.getElementById('st-appointment-staff').value,
-    executionStaff: document.getElementById('st-execution-staff').value
+    executionStaff: document.getElementById('st-execution-staff').value,
+    subsidyType, subsidyOther
   };
-  const dup = editingStageId ? null : await findDuplicate('shinchoku', rec.name, r => r.stage === rec.stage);
+  // 補助金は、同じお客様が種類の違う補助金を使うことがあるため、種類まで同じときだけ重複として確認する
+  const dup = editingStageId ? null : await findDuplicate('shinchoku', rec.name, r => r.stage === rec.stage
+    && (rec.stage !== '補助金' || ((r.subsidyType || '') === subsidyType && (r.subsidyOther || '') === subsidyOther)));
   if(dup && !(await confirmDuplicate(dup, 'ステージ:'+(dup.stage||'不明')+' ／ 日付:'+(dup.date||'不明')))) return;
   try{
     if(editingStageId){
@@ -5097,6 +5148,8 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
       document.getElementById('st-land-fields').classList.add('hidden');
       document.getElementById('st-land-option-wrap').classList.add('hidden');
       document.getElementById('st-appointment-fields').classList.add('hidden');
+      document.getElementById('st-subsidy-fields').classList.add('hidden');
+      document.getElementById('st-subsidy-other-wrap').classList.add('hidden');
       toast('進捗を更新しました');
       renderStageRecent();
       switchView('dash');
@@ -5109,6 +5162,8 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
     document.getElementById('st-land-fields').classList.add('hidden');
     document.getElementById('st-land-option-wrap').classList.add('hidden');
     document.getElementById('st-appointment-fields').classList.add('hidden');
+    document.getElementById('st-subsidy-fields').classList.add('hidden');
+    document.getElementById('st-subsidy-other-wrap').classList.add('hidden');
     toast('進捗を保存しました');
     renderStageRecent();
     switchView('dash');
