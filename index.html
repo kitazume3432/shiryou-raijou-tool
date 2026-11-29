@@ -3084,8 +3084,9 @@ async function renderAgg(){
     + flow.map(([st, v], i)=>`<tr${st === '請負契約' ? ' class="hl"' : ''}><td>${st}</td><td class="bd-bar"><span><i style="width:${Math.round(v / flowMax * 100)}%"></i></span></td><td class="n">${v}</td><td class="n">${i === 0 ? '' : fmtPct(v, raijou.length)}</td><td class="n">${i === 0 ? '' : fmtPct(v, flow[i - 1][1])}</td></tr>`).join('')
     + `</tbody></table></div>`;
 
-  // 担当者（期間内に動きのある人だけ。元スタッフも表示）
-  const staffSet = new Set();
+  // 担当者：今のスタッフ（STAFFの「その他」「不明」以外）は件数0でも表示。期間内に動きのある元スタッフ等も表示
+  const CURRENT_STAFF = STAFF.filter(x=>x !== 'その他' && x !== '不明');
+  const staffSet = new Set(CURRENT_STAFF);
   raijou.forEach(r=>r.staff && staffSet.add(r.staff));
   shinchoku.forEach(p=>{ [p.staff, p.appointmentStaff, p.executionStaff].forEach(x=>x && staffSet.add(x)); });
   const order = s => { const i = STAFF.indexOf(s); return i < 0 ? 50 : i; };
@@ -3122,7 +3123,7 @@ async function renderAgg(){
 
   // 担当者別 B：契約担当の実績（件数・構成比・売上・平均単価）
   const conStaff = Array.from(new Set(contractRecords.map(p=>p.staff).filter(Boolean)));
-  const bList = conStaff.sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
+  const bList = Array.from(new Set([...CURRENT_STAFF, ...conStaff])).sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   let tSales = 0, tCnt = 0;
   html += `<h3 class="agg-sub">担当者別 契約担当の実績</h3><div class="list-table-wrap"><table class="agg-table matrix"><thead><tr><th>契約担当</th>
     <th class="n hl">契約</th><th class="n">構成比</th><th class="n">売上</th><th class="n">平均単価</th></tr></thead><tbody>`
@@ -3153,7 +3154,7 @@ async function renderAgg(){
     ['担当別売上', m=>m.sales ? yen(m.sales) : '<span class="z">·</span>'],
     ['目標に対しての割合', m=>salesTarget ? fmtPct(m.sales, salesTarget) : '<span class="z">―</span>']
   ];
-  const hStaff = Array.from(new Set(shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)))
+  const hStaff = Array.from(new Set([...CURRENT_STAFF, ...shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)]))
     .sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   const hBlock = (label, who) => {
     const ms = [0, 1, 2].map(h=>halfMetrics(who, h));
