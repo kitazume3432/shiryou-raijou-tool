@@ -201,6 +201,10 @@
   .kpi-cell.ok .kc{color:var(--ok);}
   .kpi-cell.now{box-shadow:0 0 0 2px var(--wood);}
   .kpi-cell.future{opacity:.45; cursor:default;}
+  .kpi-cell .kx{display:block; font-size:10.5px; line-height:1.3; margin-top:2px; font-weight:600; white-space:nowrap;}
+  .kpi-cell .kx.out{color:#8a7a5c;}
+  .kpi-cell .kx.del{color:#a8524a;}
+  .kpi-note .kx-sum{white-space:nowrap;}
   .kpi-note{font-size:12px; color:var(--ink-soft); margin:0 0 6px;}
   @media (max-width:700px){ .kpi-strip{grid-template-columns:repeat(6,minmax(0,1fr));} .kpi-bar{width:70px;} }
   .list-table td.wrap{white-space:normal; overflow-wrap:anywhere; min-width:7em; max-width:15em; line-height:1.45;}
@@ -572,7 +576,7 @@
         <div>
           <label>接客担当</label>
           <select id="v-staff">
-            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
           </select>
         </div>
       </div>
@@ -749,7 +753,7 @@
           <div>
             <label>担当</label>
             <select id="rv-staff">
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
             </select>
           </div>
         </div>
@@ -1002,7 +1006,7 @@
         <div id="st-staff-wrap">
           <label>担当</label>
           <select id="st-staff">
-            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
           </select>
         </div>
       </div>
@@ -1012,14 +1016,14 @@
             <label>アポ担当</label>
             <select id="st-appointment-staff">
               <option value="">未選択</option>
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
             </select>
           </div>
           <div>
             <label>実行担当</label>
             <select id="st-execution-staff">
               <option value="">未選択</option>
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
             </select>
           </div>
         </div>
@@ -1194,7 +1198,7 @@ document.addEventListener('submit', function(e){ e.preventDefault(); }, true);
 
 
 const INTERESTS = ['伝統','技術','断熱','耐震','デザイン','在来','ＳＥ','造作','素材','大工','間取','長期','価格','理念','アフター'];
-const STAFF = ['社長','北爪','星野','山﨑','細野','髙橋','島田','宮田','関','その他','不明'];
+const STAFF = ['社長','北爪','星野','山﨑','細野','髙橋','島田','宮田','その他','不明'];
 const STAGES = ['資金計画','敷地調査','プラン','見積','建築申込','請負契約','確認申請','長期・ZEH','補助金'];
 // 期比較の集計値（過去期の実績・目標・担当者別）は公開HTMLに持たず、共有保存先の 'periodData' から読み込む
 let PERIOD_SUMMARY = {}, QUARTERLY_BREAKDOWNS = {}, FUNNEL_DATA = {}, STAFF_DETAIL = {};
@@ -1858,20 +1862,27 @@ function jumpToMonth(kind, ym){
 // 資料請求の月別件数（目標なし・結果のみ。バーはその期で一番多い月を基準）
 function buildCountStrip(items, kind){
   const months = periodMonths(Number(selectedDashPeriod()));
-  const counts = {}; items.forEach(it=>{ const ym = ymOf(it.date); counts[ym] = (counts[ym]||0) + 1; });
+  const counts = {}, outC = {}, delC = {};
+  items.forEach(it=>{
+    const ym = ymOf(it.date); counts[ym] = (counts[ym]||0) + 1;
+    if(isDeletedRec(it)) delC[ym] = (delC[ym]||0) + 1;       // 削除客
+    else if(it.outofarea) outC[ym] = (outC[ym]||0) + 1;       // エリア外
+  });
   const nowYm = formatDateLocal(new Date()).slice(0,7);
   const max = Math.max(1, ...months.map(ym=>counts[ym]||0));
   const past = months.filter(ym=>ym <= nowYm);
   const total = past.reduce((s2, ym)=>s2 + (counts[ym]||0), 0);
+  const totalOut = past.reduce((s2, ym)=>s2 + (outC[ym]||0), 0), totalDel = past.reduce((s2, ym)=>s2 + (delC[ym]||0), 0);
   const box = document.createElement('div');
-  box.innerHTML = `<p class="kpi-note">月別の件数：合計 ${total}件／月平均 ${past.length ? Math.round(total / past.length * 10) / 10 : 0}件　月を押すと、その月の一覧へ移動します</p>`;
+  box.innerHTML = `<p class="kpi-note">月別の件数：合計 ${total}件（うち<span class="kx-sum">エリア外 ${totalOut}件</span>・<span class="kx-sum">削除客 ${totalDel}件</span>）／月平均 ${past.length ? Math.round(total / past.length * 10) / 10 : 0}件　月を押すと、その月の一覧へ移動します</p>`;
   const strip = document.createElement('div'); strip.className = 'kpi-strip' + (months.length === 6 ? ' half' : '');
   months.forEach(ym=>{
-    const c = counts[ym] || 0, future = ym > nowYm;
+    const c = counts[ym] || 0, o = outC[ym] || 0, dl = delC[ym] || 0, future = ym > nowYm;
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'kpi-cell plain' + (ym === nowYm ? ' now' : '') + (future ? ' future' : '');
-    b.title = future ? 'これからの月' : `${monthLabel(ym)}：${c}件`;
-    b.innerHTML = `<span class="km">${monthLabel(ym)}</span><span class="kc">${future ? '–' : c}</span><span class="kpi-bar"><i style="width:${future ? 0 : Math.round(c / max * 100)}%"></i></span>`;
+    b.title = future ? 'これからの月' : `${monthLabel(ym)}：${c}件（エリア外 ${o}件・削除客 ${dl}件）`;
+    b.innerHTML = `<span class="km">${monthLabel(ym)}</span><span class="kc">${future ? '–' : c}</span><span class="kpi-bar"><i style="width:${future ? 0 : Math.round(c / max * 100)}%"></i></span>`
+      + (!future && o ? `<span class="kx out">エリア外${o}</span>` : '') + (!future && dl ? `<span class="kx del">削除客${dl}</span>` : '');
     if(!future) b.addEventListener('click', ()=>jumpToMonth(kind, ym));
     strip.appendChild(b);
   });
@@ -3084,9 +3095,8 @@ async function renderAgg(){
     + flow.map(([st, v], i)=>`<tr${st === '請負契約' ? ' class="hl"' : ''}><td>${st}</td><td class="bd-bar"><span><i style="width:${Math.round(v / flowMax * 100)}%"></i></span></td><td class="n">${v}</td><td class="n">${i === 0 ? '' : fmtPct(v, raijou.length)}</td><td class="n">${i === 0 ? '' : fmtPct(v, flow[i - 1][1])}</td></tr>`).join('')
     + `</tbody></table></div>`;
 
-  // 担当者：今のスタッフ（STAFFの「その他」「不明」以外）は件数0でも表示。期間内に動きのある元スタッフ等も表示
-  const CURRENT_STAFF = STAFF.filter(x=>x !== 'その他' && x !== '不明');
-  const staffSet = new Set(CURRENT_STAFF);
+  // 担当者（期間内に動きのある人だけ。元スタッフも表示）
+  const staffSet = new Set();
   raijou.forEach(r=>r.staff && staffSet.add(r.staff));
   shinchoku.forEach(p=>{ [p.staff, p.appointmentStaff, p.executionStaff].forEach(x=>x && staffSet.add(x)); });
   const order = s => { const i = STAFF.indexOf(s); return i < 0 ? 50 : i; };
@@ -3123,7 +3133,7 @@ async function renderAgg(){
 
   // 担当者別 B：契約担当の実績（件数・構成比・売上・平均単価）
   const conStaff = Array.from(new Set(contractRecords.map(p=>p.staff).filter(Boolean)));
-  const bList = Array.from(new Set([...CURRENT_STAFF, ...conStaff])).sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
+  const bList = conStaff.sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   let tSales = 0, tCnt = 0;
   html += `<h3 class="agg-sub">担当者別 契約担当の実績</h3><div class="list-table-wrap"><table class="agg-table matrix"><thead><tr><th>契約担当</th>
     <th class="n hl">契約</th><th class="n">構成比</th><th class="n">売上</th><th class="n">平均単価</th></tr></thead><tbody>`
@@ -3154,7 +3164,7 @@ async function renderAgg(){
     ['担当別売上', m=>m.sales ? yen(m.sales) : '<span class="z">·</span>'],
     ['目標に対しての割合', m=>salesTarget ? fmtPct(m.sales, salesTarget) : '<span class="z">―</span>']
   ];
-  const hStaff = Array.from(new Set([...CURRENT_STAFF, ...shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)]))
+  const hStaff = Array.from(new Set(shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)))
     .sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   const hBlock = (label, who) => {
     const ms = [0, 1, 2].map(h=>halfMetrics(who, h));
