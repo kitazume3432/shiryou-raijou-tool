@@ -1676,9 +1676,10 @@ async function renderDashboardInner(){
   const shiryou = shiryouAll.filter(r=>inDashPeriod(r.date));
   const outCount = shiryou.filter(s=>s.outofarea).length;
   const pendingCount = shiryou.filter(s=>s.pending && !s.outofarea).length;
+  const delCount = shiryou.filter(s=>isDeletedRec(s) && !s.outofarea).length;   // 削除客（エリア外と重なるものは、エリア外として数える）
   const pLabel = dashPeriodLabelShort();
   document.getElementById('m-shiryou').textContent = shiryou.length;
-  document.getElementById('m-shiryou-sub').textContent = pLabel + '／うちエリア外 ' + outCount + '件／対応中 ' + pendingCount + '件';
+  document.getElementById('m-shiryou-sub').textContent = pLabel + '／うちエリア外 ' + outCount + '件／削除客 ' + delCount + '件／対応中 ' + pendingCount + '件';
   document.getElementById('m-raijou').textContent = raijou.length;
   document.getElementById('m-raijou-sub').textContent = pLabel;
   document.getElementById('m-shinchoku').textContent = shinchokuAll.filter(r=>inDashPeriod(r.date)).length;
@@ -2092,21 +2093,23 @@ async function renderPeriods(){
 
   const cols = cmpColumns();
   const inCol = (list, c) => list.filter(r=>c.test(r.date));
+  // 資料請求は、集計画面と同じ基準（エリア外・対応中を除く。削除客は件数に含める）。除いた分は x に持つ
+  const shiryouBase = shiryouAll.filter(r=>!r.outofarea && !r.pending), shiryouOut = shiryouAll.filter(r=>r.outofarea || r.pending);
   const data = cols.map(c=>({
-    s: inCol(shiryouAll, c), r: inCol(raijouAll, c), p: inCol(stagesAll, c)
+    s: inCol(shiryouBase, c), r: inCol(raijouAll, c), p: inCol(stagesAll, c), x: inCol(shiryouOut, c)
   }));
-  const allS = [].concat(...data.map(d=>d.s)), allR = [].concat(...data.map(d=>d.r)), allP = [].concat(...data.map(d=>d.p));
+  const allS = [].concat(...data.map(d=>d.s)), allR = [].concat(...data.map(d=>d.r)), allP = [].concat(...data.map(d=>d.p)), allX = [].concat(...data.map(d=>d.x));
   // 今期は途中なので、前の期の「同じ時期まで」と比べる（例：今期7/1〜10/19 と 前期7/1〜前年10/19）
   const todayStr = formatDateLocal(new Date());
   const lastYearToday = String(Number(todayStr.slice(0,4)) - 1) + todayStr.slice(4);
   const prevSameTest = d => periodOfDate(d) === cur - 1 && d <= lastYearToday;
-  const prevSame = { s: shiryouAll.filter(r=>prevSameTest(r.date)), r: raijouAll.filter(r=>prevSameTest(r.date)), p: stagesAll.filter(r=>prevSameTest(r.date)) };
+  const prevSame = { s: shiryouBase.filter(r=>prevSameTest(r.date)), r: raijouAll.filter(r=>prevSameTest(r.date)), p: stagesAll.filter(r=>prevSameTest(r.date)), x: shiryouOut.filter(r=>prevSameTest(r.date)) };
   const prevSameHasStage = prevSame.p.length > 0;
 
   const rows = []; // {type:'sec'|'row'|'rate'|'yen', label, vals:[], total}
   const sec = (label)=> rows.push({ type:'sec', label });
-  const countRow = (label, f, opt) => rows.push(Object.assign({ type:'row', label, vals: data.map(f), total: f({ s:allS, r:allR, p:allP }), prevSame: f(prevSame) }, opt||{}));
-  const rateRow = (label, num, den, opt) => rows.push(Object.assign({ type:'rate', label, vals: data.map(d=>[num(d), den(d)]), total: [num({s:allS,r:allR,p:allP}), den({s:allS,r:allR,p:allP})], prevSame: [num(prevSame), den(prevSame)] }, opt||{}));
+  const countRow = (label, f, opt) => rows.push(Object.assign({ type:'row', label, vals: data.map(f), total: f({ s:allS, r:allR, p:allP, x:allX }), prevSame: f(prevSame) }, opt||{}));
+  const rateRow = (label, num, den, opt) => rows.push(Object.assign({ type:'rate', label, vals: data.map(d=>[num(d), den(d)]), total: [num({s:allS,r:allR,p:allP,x:allX}), den({s:allS,r:allR,p:allP,x:allX})], prevSame: [num(prevSame), den(prevSame)] }, opt||{}));
   const hasStage = data.map(d=>d.p.length > 0); // 進捗の記録がない期（41・42期など）は「データなし」
   // 内訳（項目は選んだ範囲で多い順。件数0の項目は出さない）
   const breakdown = (title, listKey, field, transform) => {
@@ -2134,6 +2137,8 @@ async function renderPeriods(){
   sec('総数');
   countRow('反響総数（資料請求＋来場）', d=>d.s.length + d.r.length, { strong:true });
   countRow('資料請求', d=>d.s.length);
+  countRow('うち削除客（件数に含む）', d=>d.s.filter(isDeletedRec).length, { indent:true });
+  countRow('（参考）エリア外・対応中（集計対象外）', d=>d.x.length, { indent:true });
   countRow('新規来場', d=>d.r.length);
   sec('資料請求');
   breakdown('反響先', 's', 'source');
@@ -3049,6 +3054,7 @@ async function renderAgg(){
   const outCount = shiryouPeriod.filter(s=>s.outofarea).length;
   const pendingCountAgg = shiryouPeriod.filter(s=>s.pending && !s.outofarea).length;
   const inCount = shiryou.length;
+  const delCountAgg = shiryou.filter(isDeletedRec).length;   // 削除客（件数に含めている分）
 
   const stageCounts = {}; STAGES.forEach(s=>stageCounts[s] = 0);
   shinchoku.forEach(p=>{ if(stageCounts[p.stage] !== undefined) stageCounts[p.stage]++; });
@@ -3060,7 +3066,7 @@ async function renderAgg(){
   let html = '';
   // ── 主要な数字 ──
   html += `<div class="agg-kpis">
-    <div class="agg-kpi"><div class="k-lbl">資料請求</div><div class="k-num">${inCount}<small>件</small></div><div class="k-sub">エリア外 ${outCount}・対応中 ${pendingCountAgg}（集計対象外）</div></div>
+    <div class="agg-kpi"><div class="k-lbl">資料請求</div><div class="k-num">${inCount}<small>件</small></div><div class="k-sub">エリア外 ${outCount}・対応中 ${pendingCountAgg}（集計対象外）／うち削除客 ${delCountAgg}（件数に含む）</div></div>
     <div class="agg-kpi"><div class="k-lbl">来場</div><div class="k-num">${raijou.length}<small>組</small></div><div class="k-sub">反響から来場率 ${fmtPct(raijou.length, inCount + raijou.length)}（参考値）</div></div>
     <div class="agg-kpi accent"><div class="k-lbl">来場からの成約率</div><div class="k-num">${fmtPct(contractCount, raijou.length)}</div><div class="k-sub">請負契約 ${contractCount}件 ÷ 来場 ${raijou.length}組${CONTRACT_RATE_KPI ? `／目標${CONTRACT_RATE_KPI}%` : ''}</div></div>
     <div class="agg-kpi"><div class="k-lbl">契約金額</div><div class="k-num sm">${yen(totalSales)}</div><div class="k-sub">平均 ${yen(avgSales)}／${contractCount}件</div></div>
@@ -3232,7 +3238,7 @@ async function renderAgg(){
   html += `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>指標</th><th class="n">該当</th><th class="n">母数</th><th class="n">率</th></tr></thead><tbody>`
     + rates.map(([l, a, b, u])=>`<tr><td>${l}</td><td class="n">${a}</td><td class="n">${b}</td><td class="n"><b>${fmtPct(a, b)}</b></td></tr>`).join('')
     + `</tbody></table></div>`;
-  html += `<p class="agg-note">※資料請求の集計は「エリア外」「対応中」を除いた件数が基準です。契約金額は進捗の請負契約の金額欄から計算しています。</p>`;
+  html += `<p class="agg-note">※資料請求の集計は「エリア外」「対応中」を除いた件数が基準です（削除客は件数に含めています）。契約金額は進捗の請負契約の金額欄から計算しています。</p>`;
   html += `</div></details>`;
 
   content.innerHTML = html;
