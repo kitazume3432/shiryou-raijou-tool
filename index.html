@@ -204,6 +204,8 @@
   .kpi-cell .kx{display:block; font-size:10.5px; line-height:1.3; margin-top:2px; font-weight:600; white-space:nowrap;}
   .kpi-cell .kx.out{color:#8a7a5c;}
   .kpi-cell .kx.del{color:#a8524a;}
+  .kpi-cell .kx.pend{color:#6b7f8f;}
+  .kpi-cell .kx.net{color:#4a3c22; font-size:11.5px; font-weight:700; border-top:1px dashed #cdbd9f; margin-top:4px; padding-top:3px;}
   .kpi-note .kx-sum{white-space:nowrap;}
   .kpi-note{font-size:12px; color:var(--ink-soft); margin:0 0 6px;}
   @media (max-width:700px){ .kpi-strip{grid-template-columns:repeat(6,minmax(0,1fr));} .kpi-bar{width:70px;} }
@@ -576,7 +578,7 @@
         <div>
           <label>接客担当</label>
           <select id="v-staff">
-            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
           </select>
         </div>
       </div>
@@ -753,7 +755,7 @@
           <div>
             <label>担当</label>
             <select id="rv-staff">
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
             </select>
           </div>
         </div>
@@ -1006,7 +1008,7 @@
         <div id="st-staff-wrap">
           <label>担当</label>
           <select id="st-staff">
-            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
           </select>
         </div>
       </div>
@@ -1016,14 +1018,14 @@
             <label>アポ担当</label>
             <select id="st-appointment-staff">
               <option value="">未選択</option>
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
             </select>
           </div>
           <div>
             <label>実行担当</label>
             <select id="st-execution-staff">
               <option value="">未選択</option>
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
             </select>
           </div>
         </div>
@@ -1198,7 +1200,7 @@ document.addEventListener('submit', function(e){ e.preventDefault(); }, true);
 
 
 const INTERESTS = ['伝統','技術','断熱','耐震','デザイン','在来','ＳＥ','造作','素材','大工','間取','長期','価格','理念','アフター'];
-const STAFF = ['社長','北爪','星野','山﨑','細野','髙橋','島田','宮田','関','その他','不明'];
+const STAFF = ['社長','北爪','星野','山﨑','細野','髙橋','島田','宮田','その他','不明'];
 const STAGES = ['資金計画','敷地調査','プラン','見積','建築申込','請負契約','確認申請','長期・ZEH','補助金'];
 // 期比較の集計値（過去期の実績・目標・担当者別）は公開HTMLに持たず、共有保存先の 'periodData' から読み込む
 let PERIOD_SUMMARY = {}, QUARTERLY_BREAKDOWNS = {}, FUNNEL_DATA = {}, STAFF_DETAIL = {};
@@ -1674,12 +1676,16 @@ async function renderDashboardInner(){
   buildDashPeriodOptions([raijouAll, shiryouAll, shinchokuAll]);
   const raijou = raijouAll.filter(r=>inDashPeriod(r.date));
   const shiryou = shiryouAll.filter(r=>inDashPeriod(r.date));
-  const outCount = shiryou.filter(s=>s.outofarea).length;
-  const pendingCount = shiryou.filter(s=>s.pending && !s.outofarea).length;
-  const delCount = shiryou.filter(s=>isDeletedRec(s) && !s.outofarea).length;   // 削除客（エリア外と重なるものは、エリア外として数える）
+  const outCount = shiryou.filter(s=>aggCategory(s) === 'out').length;
+  const delCount = shiryou.filter(s=>aggCategory(s) === 'del').length;      // 削除客（集計の対象外）
+  const pendingCount = shiryou.filter(s=>aggCategory(s) === 'pend').length;
+  const delInCount = shiryou.filter(s=>isDeletedRec(s) && aggCategory(s) === '').length;   // 第48期までの削除客（件数に含む）
+  const netCount = shiryou.length - outCount - delCount - pendingCount;       // 差引（集計の対象）
   const pLabel = dashPeriodLabelShort();
   document.getElementById('m-shiryou').textContent = shiryou.length;
-  document.getElementById('m-shiryou-sub').textContent = pLabel + '／うちエリア外 ' + outCount + '件／削除客 ' + delCount + '件／対応中 ' + pendingCount + '件';
+  document.getElementById('m-shiryou-sub').innerHTML = pLabel + '<br>うちエリア外 ' + outCount + '件／削除客 ' + delCount + '件／対応中 ' + pendingCount + '件'
+    + (delInCount ? '<br>（第48期までの削除客 ' + delInCount + '件は、件数に含む）' : '')
+    + '<br><b>差引 ' + netCount + '件</b>（集計の対象）';
   document.getElementById('m-raijou').textContent = raijou.length;
   document.getElementById('m-raijou-sub').textContent = pLabel;
   document.getElementById('m-shinchoku').textContent = shinchokuAll.filter(r=>inDashPeriod(r.date)).length;
@@ -1863,27 +1869,31 @@ function jumpToMonth(kind, ym){
 // 資料請求の月別件数（目標なし・結果のみ。バーはその期で一番多い月を基準）
 function buildCountStrip(items, kind){
   const months = periodMonths(Number(selectedDashPeriod()));
-  const counts = {}, outC = {}, delC = {};
+  const counts = {}, outC = {}, delC = {}, penC = {};
   items.forEach(it=>{
     const ym = ymOf(it.date); counts[ym] = (counts[ym]||0) + 1;
-    if(isDeletedRec(it)) delC[ym] = (delC[ym]||0) + 1;       // 削除客
-    else if(it.outofarea) outC[ym] = (outC[ym]||0) + 1;       // エリア外
+    const cat = aggCategory(it);
+    if(cat === 'out') outC[ym] = (outC[ym]||0) + 1;           // エリア外
+    else if(cat === 'del') delC[ym] = (delC[ym]||0) + 1;      // 削除客（集計の対象外）
+    else if(cat === 'pend') penC[ym] = (penC[ym]||0) + 1;     // 対応中
   });
   const nowYm = formatDateLocal(new Date()).slice(0,7);
   const max = Math.max(1, ...months.map(ym=>counts[ym]||0));
   const past = months.filter(ym=>ym <= nowYm);
   const total = past.reduce((s2, ym)=>s2 + (counts[ym]||0), 0);
-  const totalOut = past.reduce((s2, ym)=>s2 + (outC[ym]||0), 0), totalDel = past.reduce((s2, ym)=>s2 + (delC[ym]||0), 0);
+  const totalOut = past.reduce((s2, ym)=>s2 + (outC[ym]||0), 0), totalDel = past.reduce((s2, ym)=>s2 + (delC[ym]||0), 0), totalPen = past.reduce((s2, ym)=>s2 + (penC[ym]||0), 0);
+  const totalNet = total - totalOut - totalDel - totalPen;
   const box = document.createElement('div');
-  box.innerHTML = `<p class="kpi-note">月別の件数：合計 ${total}件（うち<span class="kx-sum">エリア外 ${totalOut}件</span>・<span class="kx-sum">削除客 ${totalDel}件</span>）／月平均 ${past.length ? Math.round(total / past.length * 10) / 10 : 0}件　月を押すと、その月の一覧へ移動します</p>`;
+  box.innerHTML = `<p class="kpi-note">月別の件数：合計 ${total}件（うち<span class="kx-sum">エリア外 ${totalOut}件</span>・<span class="kx-sum">削除客 ${totalDel}件</span>・<span class="kx-sum">対応中 ${totalPen}件</span>）／<b class="kx-sum">差引 ${totalNet}件</b>／月平均 ${past.length ? Math.round(total / past.length * 10) / 10 : 0}件　月を押すと、その月の一覧へ移動します</p>`;
   const strip = document.createElement('div'); strip.className = 'kpi-strip' + (months.length === 6 ? ' half' : '');
   months.forEach(ym=>{
-    const c = counts[ym] || 0, o = outC[ym] || 0, dl = delC[ym] || 0, future = ym > nowYm;
+    const c = counts[ym] || 0, o = outC[ym] || 0, dl = delC[ym] || 0, pe = penC[ym] || 0, net = c - o - dl - pe, future = ym > nowYm;
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'kpi-cell plain' + (ym === nowYm ? ' now' : '') + (future ? ' future' : '');
-    b.title = future ? 'これからの月' : `${monthLabel(ym)}：${c}件（エリア外 ${o}件・削除客 ${dl}件）`;
+    b.title = future ? 'これからの月' : `${monthLabel(ym)}：${c}件（エリア外 ${o}件・削除客 ${dl}件・対応中 ${pe}件）→ 差引 ${net}件`;
     b.innerHTML = `<span class="km">${monthLabel(ym)}</span><span class="kc">${future ? '–' : c}</span><span class="kpi-bar"><i style="width:${future ? 0 : Math.round(c / max * 100)}%"></i></span>`
-      + (!future && o ? `<span class="kx out">エリア外${o}</span>` : '') + (!future && dl ? `<span class="kx del">削除客${dl}</span>` : '');
+      + (!future && o ? `<span class="kx out">エリア外${o}</span>` : '') + (!future && dl ? `<span class="kx del">削除客${dl}</span>` : '') + (!future && pe ? `<span class="kx pend">対応中${pe}</span>` : '')
+      + (!future ? `<span class="kx net">差引${net}</span>` : '');
     if(!future) b.addEventListener('click', ()=>jumpToMonth(kind, ym));
     strip.appendChild(b);
   });
@@ -2093,8 +2103,8 @@ async function renderPeriods(){
 
   const cols = cmpColumns();
   const inCol = (list, c) => list.filter(r=>c.test(r.date));
-  // 資料請求は、集計画面と同じ基準（エリア外・対応中を除く。削除客は件数に含める）。除いた分は x に持つ
-  const shiryouBase = shiryouAll.filter(r=>!r.outofarea && !r.pending), shiryouOut = shiryouAll.filter(r=>r.outofarea || r.pending);
+  // 資料請求は、集計画面と同じ基準（エリア外・対応中・第49期以降の削除客を除く）。除いた分は x に持つ
+  const shiryouBase = shiryouAll.filter(r=>aggCategory(r) === ''), shiryouOut = shiryouAll.filter(r=>aggCategory(r) !== '');
   const data = cols.map(c=>({
     s: inCol(shiryouBase, c), r: inCol(raijouAll, c), p: inCol(stagesAll, c), x: inCol(shiryouOut, c)
   }));
@@ -2137,8 +2147,8 @@ async function renderPeriods(){
   sec('総数');
   countRow('反響総数（資料請求＋来場）', d=>d.s.length + d.r.length, { strong:true });
   countRow('資料請求', d=>d.s.length);
-  countRow('うち削除客（件数に含む）', d=>d.s.filter(isDeletedRec).length, { indent:true });
-  countRow('（参考）エリア外・対応中（集計対象外）', d=>d.x.length, { indent:true });
+  countRow('うち削除客（第48期までは件数に含む）', d=>d.s.filter(isDeletedRec).length, { indent:true });
+  countRow('（参考）集計対象外：エリア外・削除客（第49期〜）・対応中', d=>d.x.length, { indent:true });
   countRow('新規来場', d=>d.r.length);
   sec('資料請求');
   breakdown('反響先', 's', 'source');
@@ -2840,57 +2850,6 @@ function convCardHtml(visits, stages){
   const kpi = CONTRACT_RATE_KPI ? `／目標${CONTRACT_RATE_KPI}%` : '';
   return `<div class="metric"><div class="num">${rateText(c, v)}</div><div class="lbl">来場からの成約率</div><div class="sub">請負契約 ${c}件 ÷ 来場 ${v}組${kpi}</div></div>`;
 }
-// ===== 契約者の最初のきっかけ =====
-// 請負契約のお客様ごとに、名前が一致する資料請求・来場の記録（契約日以前）のうち一番古いものを「最初の接点」とし、
-// そのときの「知った媒体」（資料請求）または「きっかけ」（来場）を最初のきっかけとして数える
-const FIRST_MEDIA_MAP = { 'ｽｰﾓﾈｯﾄ':'SUUMOネット', 'ｽｰﾓ注文住宅':'SUUMO注文住宅', '検索ｻｲﾄ':'検索サイト（Google・Yahoo）', 'ｲﾝｽﾀ':'Instagram', '紹介':'友人・知人の紹介',
-  '重木HP':'重量木骨の家サイト', 'すみか':'すみかくらぶ(上毛新聞)', 'ﾄﾞｺﾀﾃ':'ドコタテ(Webサイト)', 'ｺﾝｸｰﾙ':'「群馬の家」建築設計コンクール', 'FB':'Facebook',
-  'ﾋﾟﾝﾀﾚｽﾄ':'ピンタレスト', 'E-Dappe':'E-Dappe(い〜だっぺ雑誌)', 'Web広告':'Web広告', 'その他':'その他' };
-function firstChannelLabel(v){ return (v === 'Google検索' || v === 'Yahoo検索') ? '検索サイト（Google・Yahoo）' : v; }
-function firstTouchOf(contract, raijouAll, shiryouAll){
-  const k = nameKey(contract.name);
-  const cd = contract.date || '';
-  const same = r => { const k2 = nameKey(r.name); return k.length >= 2 && k2.length >= 2 && (k2 === k || k2.indexOf(k) >= 0 || k.indexOf(k2) >= 0) && (!cd || !r.date || r.date <= cd); };
-  const cands = [
-    ...shiryouAll.filter(same).map(r=>({ kind:'資料請求', date: r.date || '', rec: r, order: 0 })),
-    ...raijouAll.filter(same).map(r=>({ kind:'来場', date: r.date || '', rec: r, order: 1 })),
-  ].sort((a,b)=>((a.date ? 0 : 1) - (b.date ? 0 : 1)) || a.date.localeCompare(b.date) || (a.order - b.order));
-  const f = cands[0];
-  if(!f){
-    const t = canonTrigger(contract.trigger, contract.triggerOther);
-    return { kind:'記録なし', date:'', channel: t ? firstChannelLabel(t) : '不明', all: t ? [firstChannelLabel(t)] : [], detail: t ? '進捗のきっかけ欄から' : '資料請求・来場の記録が見つかりません', other: contract.triggerOther || '' };
-  }
-  if(f.kind === '資料請求'){
-    const m = f.rec.media ? (FIRST_MEDIA_MAP[f.rec.media] || f.rec.media) : (f.rec.source === 'ｽｰﾓ注文住宅' ? 'SUUMOネット' : (f.rec.source ? f.rec.source + '（媒体未記入）' : '不明'));
-    return { kind:'資料請求', date: f.date, channel: m, all: [m], detail: '反響先：' + (f.rec.source || '―'), other: f.rec.mediaOther || '' };
-  }
-  const ts = triggersOf(f.rec).map(firstChannelLabel);
-  return { kind:'来場', date: f.date, channel: ts[0] || '不明', all: ts, detail: f.rec.place ? '来場場所：' + f.rec.place : '', other: f.rec.triggerOther || '' };
-}
-function firstTouchSectionHtml(contracts, raijouAll, shiryouAll){
-  let html = `<details class="agg-group" open><summary class="agg-group-summary">🧭 契約者の最初のきっかけ</summary><div class="agg-group-body">`;
-  if(!contracts.length) return html + `<p class="bd-empty">この期間の請負契約はありません</p></div></details>`;
-  const rows = contracts.map(c=>Object.assign({ c }, firstTouchOf(c, raijouAll, shiryouAll)))
-    .sort((a,b)=>(a.c.date || '').localeCompare(b.c.date || ''));
-  const days = r => (r.date && r.c.date) ? Math.round((new Date(r.c.date) - new Date(r.date)) / 86400000) : null;
-  // 集計（1契約＝1件。きっかけが複数ある来場は、1つ目で数える）
-  const agg = {};
-  rows.forEach(r=>{ const a = agg[r.channel] = agg[r.channel] || { n:0, s:0, v:0, x:0, d:[] }; a.n++; if(r.kind === '資料請求') a.s++; else if(r.kind === '来場') a.v++; else a.x++; const d = days(r); if(d !== null) a.d.push(d); });
-  const keys = Object.keys(agg).sort((a,b)=>(a === '不明') - (b === '不明') || agg[b].n - agg[a].n);
-  const max = Math.max(1, ...keys.map(k=>agg[k].n));
-  const avg = arr => arr.length ? Math.round(arr.reduce((x,y)=>x+y, 0) / arr.length) : null;
-  const allDays = rows.map(days).filter(d=>d !== null);
-  html += `<p class="agg-note" style="margin:8px 0 10px;">この期間に請負契約した ${rows.length}件 について、名前が一致する資料請求・来場の記録のうち一番古いもの（契約日以前）を「最初の接点」とし、そのときの<b>知った媒体（資料請求）</b>または<b>きっかけ（来場）</b>を数えています。きっかけが複数ある場合は1つ目で数えます。最初の接点から契約までは平均 <b>${avg(allDays) ?? '―'}日</b>です。</p>`;
-  html += `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>最初のきっかけ</th><th></th><th class="n">契約</th><th class="n">割合</th><th class="n">資料請求から</th><th class="n">来場から</th><th class="n">記録なし</th><th class="n">契約までの平均日数</th></tr></thead><tbody>`
-    + keys.map(k=>{ const a = agg[k]; return `<tr><td>${escapeHtml(k)}</td><td class="bd-bar"><span><i style="width:${Math.round(a.n / max * 100)}%"></i></span></td><td class="n"><b>${a.n}</b></td><td class="n">${fmtPct(a.n, rows.length)}</td><td class="n">${zero(a.s)}</td><td class="n">${zero(a.v)}</td><td class="n">${zero(a.x)}</td><td class="n">${avg(a.d) === null ? '<span class="z">―</span>' : avg(a.d) + '日'}</td></tr>`; }).join('')
-    + `<tr class="total"><td>合計</td><td></td><td class="n">${rows.length}</td><td class="n">100%</td><td class="n">${rows.filter(r=>r.kind==='資料請求').length}</td><td class="n">${rows.filter(r=>r.kind==='来場').length}</td><td class="n">${rows.filter(r=>r.kind==='記録なし').length}</td><td class="n">${avg(allDays) === null ? '' : avg(allDays) + '日'}</td></tr></tbody></table></div>`;
-  html += `<h3 class="agg-sub">契約ごとの一覧 <span>契約日の順</span></h3>`
-    + `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>契約日</th><th>氏名</th><th>契約担当</th><th>最初の接点</th><th>接点の日付</th><th>最初のきっかけ</th><th>補足</th><th class="n">契約まで</th></tr></thead><tbody>`
-    + rows.map(r=>{ const d = days(r); return `<tr><td>${escapeHtml(r.c.date || '')}</td><td>${escapeHtml(r.c.name || '')}</td><td>${escapeHtml(r.c.staff || '')}</td><td>${r.kind === '記録なし' ? '<span class="z">記録なし</span>' : r.kind}</td><td>${escapeHtml(r.date || '')}</td><td><b>${escapeHtml(r.all.join('・') || r.channel)}</b>${r.other ? '<small>（' + escapeHtml(r.other) + '）</small>' : ''}</td><td><small>${escapeHtml(r.detail || '')}</small></td><td class="n">${d === null ? '<span class="z">―</span>' : d + '日'}</td></tr>`; }).join('')
-    + `</tbody></table></div>`
-    + `<p class="agg-note">※名前で照合しています（表記の違い・ご家族の別名義などで見つからない場合は「記録なし」になり、進捗のきっかけ欄があればそれを使います）。資料請求の「知った媒体」は、来場のきっかけと同じ呼び方にそろえています（例：ｽｰﾓﾈｯﾄ→SUUMOネット、検索ｻｲﾄ→検索サイト）。</p>`;
-  return html + `</div></details>`;
-}
 function convSectionHtml(raijouAll, stagesAll, visits, stages){
   const contractsAll = contractsOf(stagesAll);
   const rowsHtml = (rows) => rows.map(r=>`<tr${r.cls?` class="${r.cls}"`:''}><td>${r.label}</td><td class="n">${r.v}組</td><td class="n">${r.c === null ? '進捗データなし' : r.c + '件'}</td><td class="n"><b>${r.c === null ? '―' : rateText(r.c, r.v)}</b></td>${r.cum ? `<td class="n">${r.cum.v}組</td><td class="n">${r.cum.c}件</td><td class="n">${rateText(r.cum.c, r.cum.v)}</td>` : ''}${r.cohort !== undefined ? `<td class="n">${r.cohort}組（${rateText(r.cohort, r.v)}）</td>` : ''}</tr>`).join('');
@@ -3100,12 +3059,13 @@ async function renderAgg(){
   const shinchokuAll = await getAll('shinchoku');
   const raijou = raijouAll.filter(r=>inPeriod(r.date, currentPeriod));
   const shiryouPeriod = shiryouAll.filter(s=>inPeriod(s.date, currentPeriod));
-  const shiryou = shiryouPeriod.filter(s=>!s.outofarea && !s.pending); // エリア外・対応中は集計の割合に含めない
+  const shiryou = shiryouPeriod.filter(s=>aggCategory(s) === ''); // エリア外・対応中・第49期以降の削除客は集計の割合に含めない
   const shinchoku = shinchokuAll.filter(p=>inPeriod(p.date, currentPeriod));
-  const outCount = shiryouPeriod.filter(s=>s.outofarea).length;
-  const pendingCountAgg = shiryouPeriod.filter(s=>s.pending && !s.outofarea).length;
+  const outCount = shiryouPeriod.filter(s=>aggCategory(s) === 'out').length;
+  const delExclCount = shiryouPeriod.filter(s=>aggCategory(s) === 'del').length;        // 削除客（第49期以降。集計の対象外）
+  const pendingCountAgg = shiryouPeriod.filter(s=>aggCategory(s) === 'pend').length;
   const inCount = shiryou.length;
-  const delCountAgg = shiryou.filter(isDeletedRec).length;   // 削除客（件数に含めている分）
+  const delCountAgg = shiryou.filter(isDeletedRec).length;   // 第48期までの削除客（件数に含めている分）
 
   const stageCounts = {}; STAGES.forEach(s=>stageCounts[s] = 0);
   shinchoku.forEach(p=>{ if(stageCounts[p.stage] !== undefined) stageCounts[p.stage]++; });
@@ -3117,14 +3077,13 @@ async function renderAgg(){
   let html = '';
   // ── 主要な数字 ──
   html += `<div class="agg-kpis">
-    <div class="agg-kpi"><div class="k-lbl">資料請求</div><div class="k-num">${inCount}<small>件</small></div><div class="k-sub">エリア外 ${outCount}・対応中 ${pendingCountAgg}（集計対象外）／うち削除客 ${delCountAgg}（件数に含む）</div></div>
+    <div class="agg-kpi"><div class="k-lbl">資料請求</div><div class="k-num">${inCount}<small>件</small></div><div class="k-sub">エリア外 ${outCount}・削除客 ${delExclCount}・対応中 ${pendingCountAgg}（集計対象外）${delCountAgg ? `／第48期までの削除客 ${delCountAgg}（件数に含む）` : ''}</div></div>
     <div class="agg-kpi"><div class="k-lbl">来場</div><div class="k-num">${raijou.length}<small>組</small></div><div class="k-sub">反響から来場率 ${fmtPct(raijou.length, inCount + raijou.length)}（参考値）</div></div>
     <div class="agg-kpi accent"><div class="k-lbl">来場からの成約率</div><div class="k-num">${fmtPct(contractCount, raijou.length)}</div><div class="k-sub">請負契約 ${contractCount}件 ÷ 来場 ${raijou.length}組${CONTRACT_RATE_KPI ? `／目標${CONTRACT_RATE_KPI}%` : ''}</div></div>
     <div class="agg-kpi"><div class="k-lbl">契約金額</div><div class="k-num sm">${yen(totalSales)}</div><div class="k-sub">平均 ${yen(avgSales)}／${contractCount}件</div></div>
   </div>`;
 
   html += convSectionHtml(raijouAll, shinchokuAll, raijou, shinchoku);
-  html += firstTouchSectionHtml(contractRecords, raijouAll, shiryouAll);
 
   // ── 来場者・資料請求の基本集計 ──
   const interestPairs = INTERESTS.map(i=>[i, raijou.filter(r=>(r.interests || []).includes(i)).length]).sort((a,b)=>b[1]-a[1]);
@@ -3153,9 +3112,8 @@ async function renderAgg(){
     + flow.map(([st, v], i)=>`<tr${st === '請負契約' ? ' class="hl"' : ''}><td>${st}</td><td class="bd-bar"><span><i style="width:${Math.round(v / flowMax * 100)}%"></i></span></td><td class="n">${v}</td><td class="n">${i === 0 ? '' : fmtPct(v, raijou.length)}</td><td class="n">${i === 0 ? '' : fmtPct(v, flow[i - 1][1])}</td></tr>`).join('')
     + `</tbody></table></div>`;
 
-  // 担当者：今のスタッフ（STAFFの「その他」「不明」以外）は件数0でも表示。期間内に動きのある元スタッフ等も表示
-  const CURRENT_STAFF = STAFF.filter(x=>x !== 'その他' && x !== '不明');
-  const staffSet = new Set(CURRENT_STAFF);
+  // 担当者（期間内に動きのある人だけ。元スタッフも表示）
+  const staffSet = new Set();
   raijou.forEach(r=>r.staff && staffSet.add(r.staff));
   shinchoku.forEach(p=>{ [p.staff, p.appointmentStaff, p.executionStaff].forEach(x=>x && staffSet.add(x)); });
   const order = s => { const i = STAFF.indexOf(s); return i < 0 ? 50 : i; };
@@ -3192,7 +3150,7 @@ async function renderAgg(){
 
   // 担当者別 B：契約担当の実績（件数・構成比・売上・平均単価）
   const conStaff = Array.from(new Set(contractRecords.map(p=>p.staff).filter(Boolean)));
-  const bList = Array.from(new Set([...CURRENT_STAFF, ...conStaff])).sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
+  const bList = conStaff.sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   let tSales = 0, tCnt = 0;
   html += `<h3 class="agg-sub">担当者別 契約担当の実績</h3><div class="list-table-wrap"><table class="agg-table matrix"><thead><tr><th>契約担当</th>
     <th class="n hl">契約</th><th class="n">構成比</th><th class="n">売上</th><th class="n">平均単価</th></tr></thead><tbody>`
@@ -3223,7 +3181,7 @@ async function renderAgg(){
     ['担当別売上', m=>m.sales ? yen(m.sales) : '<span class="z">·</span>'],
     ['目標に対しての割合', m=>salesTarget ? fmtPct(m.sales, salesTarget) : '<span class="z">―</span>']
   ];
-  const hStaff = Array.from(new Set([...CURRENT_STAFF, ...shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)]))
+  const hStaff = Array.from(new Set(shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)))
     .sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   const hBlock = (label, who) => {
     const ms = [0, 1, 2].map(h=>halfMetrics(who, h));
@@ -3291,7 +3249,7 @@ async function renderAgg(){
   html += `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>指標</th><th class="n">該当</th><th class="n">母数</th><th class="n">率</th></tr></thead><tbody>`
     + rates.map(([l, a, b, u])=>`<tr><td>${l}</td><td class="n">${a}</td><td class="n">${b}</td><td class="n"><b>${fmtPct(a, b)}</b></td></tr>`).join('')
     + `</tbody></table></div>`;
-  html += `<p class="agg-note">※資料請求の集計は「エリア外」「対応中」を除いた件数が基準です（削除客は件数に含めています）。契約金額は進捗の請負契約の金額欄から計算しています。</p>`;
+  html += `<p class="agg-note">※資料請求の集計は、「エリア外」「対応中」と、第49期以降の「削除客」を除いた件数が基準です。第48期までの削除客は、Excelの数字と合わせるため、件数に含めています。契約金額は進捗の請負契約の金額欄から計算しています。</p>`;
   html += `</div></details>`;
 
   content.innerHTML = html;
@@ -3412,6 +3370,11 @@ function triggersOf(r){
 function triggerText(r){ const t = triggersOf(r).join('・'); return t + (r && r.triggerOther ? '(' + r.triggerOther + ')' : ''); }
 // 削除客：以前のデータは備考の「【削除客】」でも判定する
 function isDeletedRec(r){ return !!r && (r.deleted === true || (r.deleted === undefined && /【削除客】/.test(r.note || ''))); }
+// 第49期（2026.7〜）以降の「削除客」は、集計の件数から外す（第48期までは、Excelの数字と合わせるため件数に含める）
+const DELETED_EXCLUDE_FROM_PERIOD = 49;
+function isDelExcluded(r){ return isDeletedRec(r) && (periodOfDate(r.date) || 0) >= DELETED_EXCLUDE_FROM_PERIOD; }
+// 資料請求の集計での区分：'out'＝エリア外／'del'＝削除客（集計対象外）／'pend'＝対応中／''＝集計の対象
+function aggCategory(r){ return r.outofarea ? 'out' : (isDelExcluded(r) ? 'del' : (r.pending ? 'pend' : '')); }
 const isReferralVisit = r => triggersOf(r).includes('友人・知人の紹介');
 // 複数選べるきっかけのボタン（元の select は隠して、1つ目の値を入れておく）
 function makeTriggerPicker(prefix){
