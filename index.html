@@ -220,6 +220,7 @@
   .kpi-cell.net-main .kc{font-size:24px; line-height:1.2;}
   .kpi-cell .kc .klbl{font-size:10px; font-weight:600; color:var(--ink-soft); margin-left:2px;}
   .kpi-cell .kx.tot{color:var(--ink-faint); font-weight:500; margin-top:3px;}
+  .kpi-cell .kx.zero{color:var(--wood-200); font-weight:400;}
   .kpi-note .kx-net{font-size:13px; color:var(--wood-800);}
   .kpi-note .kx-sum{white-space:nowrap;}
   .kpi-note{font-size:12px; color:var(--ink-soft); margin:0 0 6px;}
@@ -1917,8 +1918,11 @@ function buildCountStrip(items, kind){
     b.className = 'kpi-cell plain net-main' + (ym === nowYm ? ' now' : '') + (future ? ' future' : '');
     b.title = future ? 'これからの月' : `${monthLabel(ym)}：${c}件（エリア外 ${o}件・削除客 ${dl}件・対応中 ${pe}件）→ 差引 ${net}件`;
     b.innerHTML = `<span class="km">${monthLabel(ym)}</span><span class="kc">${future ? '–' : net}${future ? '' : '<small class="klbl">差引</small>'}</span><span class="kpi-bar"><i style="width:${future ? 0 : Math.round(Math.max(net, 0) / max * 100)}%"></i></span>`
-      + (!future ? `<span class="kx tot">総数${c}</span>` : '')
-      + (!future && o ? `<span class="kx out">エリア外${o}</span>` : '') + (!future && dl ? `<span class="kx del">削除客${dl}</span>` : '') + (!future && pe ? `<span class="kx pend">対応中${pe}</span>` : '');
+      // 内訳は4行とも必ず出して、どの月も同じ高さにそろえる（0件は薄く）
+      + (!future ? `<span class="kx tot">総数${c}</span>`
+          + `<span class="kx out${o ? '' : ' zero'}">エリア外${o}</span>`
+          + `<span class="kx del${dl ? '' : ' zero'}">削除客${dl}</span>`
+          + `<span class="kx pend${pe ? '' : ' zero'}">対応中${pe}</span>` : '');
     if(!future) b.addEventListener('click', ()=>jumpToMonth(kind, ym));
     strip.appendChild(b);
   });
