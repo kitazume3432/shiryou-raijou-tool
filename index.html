@@ -186,6 +186,11 @@
   .kpi-cell{font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:7px 4px 8px; text-align:center; cursor:pointer;}
   .kpi-cell:hover{border-color:var(--wood-200);}
   .kpi-cell:focus-visible{outline:2px solid var(--wood); outline-offset:1px;}
+  /* 月のマス：中身を上から並べ、月名・数字の高さをそろえる（下の内訳の行数が違っても動かない） */
+  .kpi-cell{display:flex; flex-direction:column; align-items:center; justify-content:flex-start;}
+  .kpi-cell .kpi-bar{flex:0 0 auto;}
+  /* 上の件数カードも、数字の高さをそろえる */
+  .dash-tabs .metric-tab{display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch;}
   .kpi-cell .km{display:block; font-size:11px; color:var(--ink-soft);}
   .kpi-cell .kc{display:block; font-size:17px; font-weight:700; color:var(--wood-800); line-height:1.3; font-variant-numeric:tabular-nums;}
   .kpi-cell .kpi-bar{width:80%; height:4px; margin-top:3px;}
