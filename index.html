@@ -103,6 +103,9 @@
     color:var(--wood-dark); background:var(--wood-50); border:1px solid var(--wood-200); vertical-align:1px; white-space:nowrap;}
   .notice-box{background:var(--card); border:1px solid var(--wood-200); border-left:4px solid var(--wood); border-radius:12px;
     padding:12px 14px; margin-bottom:14px; font-size:13px; color:var(--ink);}
+  .link-note{font-size:12.5px; background:#fdf6f4; border-left:3px solid var(--danger); padding:8px 12px; border-radius:6px; margin:6px 0 8px;}
+  .agg-table tr.need-link td{background:#fdf6f4;}
+  .link-sel{font:inherit; font-size:12px; padding:4px 6px; max-width:300px; margin:0;}
   .notice-matched{font-size:12px; color:var(--ink-faint); margin:-4px 0 12px;}
   .notice-box.warn{border-left-color:var(--danger); background:#fdf6f4;}
   .notice-list{list-style:none; padding:0; margin:8px 0 0;}
@@ -1052,6 +1055,10 @@
         <div class="checkline" style="margin-top:8px;">
           <input type="checkbox" id="st-referral">
           <label style="margin:0; font-weight:400; color:var(--ink);">紹介経由の契約</label>
+        </div>
+        <div id="st-link-wrap" class="hidden" style="margin-top:10px;">
+          <label for="st-link">来場・資料請求の記録との結びつけ<span style="font-weight:400; color:var(--ink-soft); font-size:11.5px;">（この名前の来場・資料請求の記録がありません。ご家族の別名義なら、本人を選んでください）</span></label>
+          <select id="st-link"></select>
         </div>
       </div>
       <div id="st-land-fields" class="hidden full-w">
@@ -2837,12 +2844,52 @@ function ratePct(n, d){ return d ? Math.round(n / d * 10000) / 100 : null; }
 function rateText(n, d){ return d ? p2(n / d * 100) + '%' : '―'; }
 function contractsOf(list){ return list.filter(p=>p.stage === '請負契約'); }
 function nameKey(n){ return normalizeName(n).replace(/[・,、()（）]/g,'').replace(/髙/g,'高').replace(/﨑/g,'崎'); }
-// 来場者のうち、請負契約の記録（名前が一致または一方が他方を含む、契約日が来場日以降）がある人
+// ===== 契約者と来場・資料請求の記録の結びつけ =====
+// 名前が一致しない契約（ご家族の別名義など）は、契約の記録に linkRaijouId / linkShiryouId（本人の記録）か
+// noVisitRecord:true（来場・資料請求の記録なし）を保存する。集計ではその人の名前も同じ人として扱う
+function surnameOf(name){
+  const raw = String(name || '').replace(/様/g, '').trim();
+  const parts = raw.split(/[\s　]+/).filter(Boolean);
+  const sn = parts.length > 1 ? parts[0] : nameKey(raw).slice(0, 2);
+  return sn.replace(/髙/g, '高').replace(/﨑/g, '崎');
+}
+function linkedRecordOf(c, raijouAll, shiryouAll){
+  if(c.linkRaijouId) return raijouAll.find(r=>r.id === c.linkRaijouId) || null;
+  if(c.linkShiryouId) return shiryouAll.find(r=>r.id === c.linkShiryouId) || null;
+  return null;
+}
+let CONTRACT_ALIAS = new Map(); // 契約のID → 結びつけた本人の名前（nameKey）
+function buildContractAlias(stagesAll, raijouAll, shiryouAll){
+  CONTRACT_ALIAS = new Map();
+  stagesAll.forEach(c=>{ if(c.stage !== '請負契約') return; const l = linkedRecordOf(c, raijouAll, shiryouAll); if(l) CONTRACT_ALIAS.set(c.id, [nameKey(l.name)]); });
+}
+const keysOfContract = c => [nameKey(c.name), ...(CONTRACT_ALIAS.get(c.id) || [])];
+const sameNameKey = (a, b) => a.length >= 2 && b.length >= 2 && (a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0);
+// 名前が一致しない契約者の、本人の候補（同じ名字で、契約日より前の来場・資料請求。契約日に近い順）
+function linkCandidates(contract, raijouAll, shiryouAll){
+  const sn = surnameOf(contract.name); if(!sn) return [];
+  const cd = contract.date || '9999-99-99';
+  const pick = (list, kind) => list.filter(r=>r.date && r.date <= cd && (surnameOf(r.name) === sn || nameKey(r.name).indexOf(sn) === 0)).map(r=>({ kind, r }));
+  return [...pick(raijouAll, 'r'), ...pick(shiryouAll, 's')].sort((a,b)=>b.r.date.localeCompare(a.r.date)).slice(0, 20);
+}
+function linkOptionsHtml(contract, raijouAll, shiryouAll){
+  const cur = contract.linkRaijouId ? 'r:' + contract.linkRaijouId : contract.linkShiryouId ? 's:' + contract.linkShiryouId : contract.noVisitRecord ? 'none' : '';
+  const cands = linkCandidates(contract, raijouAll, shiryouAll);
+  const linked = linkedRecordOf(contract, raijouAll, shiryouAll);
+  if(linked && !cands.some(x=>x.r.id === linked.id)) cands.unshift({ kind: contract.linkRaijouId ? 'r' : 's', r: linked });
+  return `<option value="">${cur ? '結びつけを解除' : (cands.length ? '本人を選ぶ（候補 ' + cands.length + '件）' : '同じ名字の候補なし')}</option>`
+    + cands.map(x=>{ const v = x.kind + ':' + x.r.id; const extra = x.kind === 'r' ? (x.r.place || '') : (x.r.source || ''); return `<option value="${escapeHtml(v)}"${v === cur ? ' selected' : ''}>${escapeHtml(x.r.date)} ${x.kind === 'r' ? '来場' : '資料請求'}　${escapeHtml(x.r.name || '')}${extra ? '（' + escapeHtml(extra) + '）' : ''}</option>`; }).join('')
+    + `<option value="none"${cur === 'none' ? ' selected' : ''}>来場・資料請求の記録なし（紹介で直接など）</option>`;
+}
+function linkPatchFrom(v){
+  return { linkRaijouId: v.indexOf('r:') === 0 ? v.slice(2) : '', linkShiryouId: v.indexOf('s:') === 0 ? v.slice(2) : '', noVisitRecord: v === 'none' };
+}
+// 来場者のうち、請負契約の記録（名前が一致または一方が他方を含む・結びつけ済み、契約日が来場日以降）がある人
 function visitorsContracted(visits, contractsAll){
-  const cs = contractsAll.map(c=>({ k: nameKey(c.name), d: c.date || '' }));
+  const cs = contractsAll.map(c=>({ ks: keysOfContract(c), d: c.date || '', lid: c.linkRaijouId || '' }));
   return visits.filter(v=>{
-    const k = nameKey(v.name); if(k.length < 2) return false;
-    return cs.some(c=> c.k.length >= 2 && (c.k === k || c.k.indexOf(k) >= 0 || k.indexOf(c.k) >= 0) && (!c.d || !v.date || c.d >= v.date));
+    const k = nameKey(v.name);
+    return cs.some(c=> (c.lid === v.id || c.ks.some(ck=>sameNameKey(ck, k))) && (!c.d || !v.date || c.d >= v.date));
   });
 }
 function convCardHtml(visits, stages){
@@ -2881,7 +2928,7 @@ function trendSectionHtml(d){
   // 名前で照合するための下ごしらえ
   const keyed = list => list.filter(r=>r.date).map(r=>({ k: nameKey(r.name), d: r.date }));
   const sameName = (k1, k2) => k1.length >= 2 && k2.length >= 2 && (k1 === k2 || k1.indexOf(k2) >= 0 || k2.indexOf(k1) >= 0);
-  const earliestBefore = (pool, name, date) => { const k = nameKey(name); let best = null; pool.forEach(x=>{ if(x.d <= date && sameName(k, x.k) && (!best || x.d < best)) best = x.d; }); return best; };
+  const earliestBefore = (pool, name, date, extra) => { const ks = [nameKey(name), ...(extra || [])]; let best = null; pool.forEach(x=>{ if(x.d <= date && ks.some(k=>sameName(k, x.k)) && (!best || x.d < best)) best = x.d; }); return best; };
   const stagePool = st => keyed(shinchokuAll.filter(p=>p.stage === st));
   const pools = { shiryou: keyed(shiryouAll), raijou: keyed(raijouAll) };
   STAGES.forEach(st=>{ pools[st] = stagePool(st); });
@@ -2895,7 +2942,7 @@ function trendSectionHtml(d){
     ['来場 → 請負契約（全体）', shinchoku.filter(p=>p.stage === '請負契約'), 'raijou'],
   ].map(([label, laters, poolKey])=>{
     const ds = [];
-    laters.forEach(r=>{ if(!r.date) return; const e = earliestBefore(pools[poolKey], r.name, r.date); if(e) ds.push(days(e, r.date)); });
+    laters.forEach(r=>{ if(!r.date) return; const e = earliestBefore(pools[poolKey], r.name, r.date, CONTRACT_ALIAS.get(r.id)); if(e) ds.push(days(e, r.date)); });
     return { label, n: ds.length, total: laters.length, avg: ds.length ? Math.round(ds.reduce((a,b)=>a+b, 0) / ds.length) : null, med: median(ds) };
   });
   let html = `<details class="agg-group" open><summary class="agg-group-summary">📊 傾向分析（今あるデータから）</summary><div class="agg-group-body">`;
@@ -2989,9 +3036,14 @@ const FIRST_MEDIA_MAP = { 'ｽｰﾓﾈｯﾄ':'SUUMOネット', 'ｽｰﾓ注�
   'ﾋﾟﾝﾀﾚｽﾄ':'ピンタレスト', 'E-Dappe':'E-Dappe(い〜だっぺ雑誌)', 'Web広告':'Web広告', 'その他':'その他' };
 function firstChannelLabel(v){ return (v === 'Google検索' || v === 'Yahoo検索') ? '検索サイト（Google・Yahoo）' : v; }
 function firstTouchOf(contract, raijouAll, shiryouAll){
-  const k = nameKey(contract.name);
+  const ks = keysOfContract(contract);
   const cd = contract.date || '';
-  const same = r => { const k2 = nameKey(r.name); return k.length >= 2 && k2.length >= 2 && (k2 === k || k2.indexOf(k) >= 0 || k.indexOf(k2) >= 0) && (!cd || !r.date || r.date <= cd); };
+  const linked = linkedRecordOf(contract, raijouAll, shiryouAll);
+  if(contract.noVisitRecord){
+    const t = canonTrigger(contract.trigger, contract.triggerOther);
+    return { kind:'記録なし', confirmed:true, date:'', channel: t ? firstChannelLabel(t) : '不明', all: t ? [firstChannelLabel(t)] : [], detail: '記録なし（確認済み）' + (t ? '・進捗のきっかけ欄から' : ''), other: contract.triggerOther || '' };
+  }
+  const same = r => { if(linked && r.id === linked.id) return true; const k2 = nameKey(r.name); return ks.some(k=>sameNameKey(k, k2)) && (!cd || !r.date || r.date <= cd); };
   const cands = [
     ...shiryouAll.filter(same).map(r=>({ kind:'資料請求', date: r.date || '', rec: r, order: 0 })),
     ...raijouAll.filter(same).map(r=>({ kind:'来場', date: r.date || '', rec: r, order: 1 })),
@@ -3003,10 +3055,10 @@ function firstTouchOf(contract, raijouAll, shiryouAll){
   }
   if(f.kind === '資料請求'){
     const m = f.rec.media ? (FIRST_MEDIA_MAP[f.rec.media] || f.rec.media) : (f.rec.source === 'ｽｰﾓ注文住宅' ? 'SUUMOネット' : (f.rec.source ? f.rec.source + '（媒体未記入）' : '不明'));
-    return { kind:'資料請求', date: f.date, channel: m, all: [m], detail: '反響先：' + (f.rec.source || '―'), other: f.rec.mediaOther || '' };
+    return { kind:'資料請求', linked: !!linked, date: f.date, channel: m, all: [m], detail: '反響先：' + (f.rec.source || '―'), other: f.rec.mediaOther || '' };
   }
   const ts = triggersOf(f.rec).map(firstChannelLabel);
-  return { kind:'来場', date: f.date, channel: ts[0] || '不明', all: ts, detail: f.rec.place ? '来場場所：' + f.rec.place : '', other: f.rec.triggerOther || '' };
+  return { kind:'来場', linked: !!linked, date: f.date, channel: ts[0] || '不明', all: ts, detail: f.rec.place ? '来場場所：' + f.rec.place : '', other: f.rec.triggerOther || '' };
 }
 function firstTouchSectionHtml(contracts, raijouAll, shiryouAll){
   let html = `<details class="agg-group" open><summary class="agg-group-summary">🧭 契約者の最初のきっかけ</summary><div class="agg-group-body">`;
@@ -3025,9 +3077,13 @@ function firstTouchSectionHtml(contracts, raijouAll, shiryouAll){
   html += `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>最初のきっかけ</th><th></th><th class="n">契約</th><th class="n">割合</th><th class="n">資料請求から</th><th class="n">来場から</th><th class="n">記録なし</th><th class="n">契約までの平均日数</th></tr></thead><tbody>`
     + keys.map(k=>{ const a = agg[k]; return `<tr><td>${escapeHtml(k)}</td><td class="bd-bar"><span><i style="width:${Math.round(a.n / max * 100)}%"></i></span></td><td class="n"><b>${a.n}</b></td><td class="n">${fmtPct(a.n, rows.length)}</td><td class="n">${zero(a.s)}</td><td class="n">${zero(a.v)}</td><td class="n">${zero(a.x)}</td><td class="n">${avg(a.d) === null ? '<span class="z">―</span>' : avg(a.d) + '日'}</td></tr>`; }).join('')
     + `<tr class="total"><td>合計</td><td></td><td class="n">${rows.length}</td><td class="n">100%</td><td class="n">${rows.filter(r=>r.kind==='資料請求').length}</td><td class="n">${rows.filter(r=>r.kind==='来場').length}</td><td class="n">${rows.filter(r=>r.kind==='記録なし').length}</td><td class="n">${avg(allDays) === null ? '' : avg(allDays) + '日'}</td></tr></tbody></table></div>`;
+  const needLink = rows.filter(r=>r.kind === '記録なし' && !r.confirmed).length;
   html += `<h3 class="agg-sub">契約ごとの一覧 <span>契約日の順</span></h3>`
-    + `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>契約日</th><th>氏名</th><th>契約担当</th><th>最初の接点</th><th>接点の日付</th><th>最初のきっかけ</th><th>補足</th><th class="n">契約まで</th></tr></thead><tbody>`
-    + rows.map(r=>{ const d = days(r); return `<tr><td>${escapeHtml(r.c.date || '')}</td><td>${escapeHtml(r.c.name || '')}</td><td>${escapeHtml(r.c.staff || '')}</td><td>${r.kind === '記録なし' ? '<span class="z">記録なし</span>' : r.kind}</td><td>${escapeHtml(r.date || '')}</td><td><b>${escapeHtml(r.all.join('・') || r.channel)}</b>${r.other ? '<small>（' + escapeHtml(r.other) + '）</small>' : ''}</td><td><small>${escapeHtml(r.detail || '')}</small></td><td class="n">${d === null ? '<span class="z">―</span>' : d + '日'}</td></tr>`; }).join('')
+    + (needLink ? `<p class="link-note">名前が来場・資料請求の記録と一致しない契約が <b>${needLink}件</b> あります。「本人の結びつけ」の欄で、同じ名字の候補から本人を選んでください（ご家族の別名義など）。候補にいない場合は「記録なし」を選ぶと、確認済みになります。</p>` : '')
+    + `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>契約日</th><th>氏名</th><th>契約担当</th><th>最初の接点</th><th>接点の日付</th><th>最初のきっかけ</th><th>補足</th><th class="n">契約まで</th><th>本人の結びつけ</th></tr></thead><tbody>`
+    + rows.map(r=>{ const d = days(r); const showSel = (r.kind === '記録なし') || r.linked;
+        return `<tr${r.kind === '記録なし' && !r.confirmed ? ' class="need-link"' : ''}><td>${escapeHtml(r.c.date || '')}</td><td>${escapeHtml(r.c.name || '')}</td><td>${escapeHtml(r.c.staff || '')}</td><td>${r.kind === '記録なし' ? '<span class="z">記録なし</span>' : r.kind + (r.linked ? '<small>（結びつけ）</small>' : '')}</td><td>${escapeHtml(r.date || '')}</td><td><b>${escapeHtml(r.all.join('・') || r.channel)}</b>${r.other ? '<small>（' + escapeHtml(r.other) + '）</small>' : ''}</td><td><small>${escapeHtml(r.detail || '')}</small></td><td class="n">${d === null ? '<span class="z">―</span>' : d + '日'}</td>`
+        + `<td>${showSel ? `<select class="link-sel" data-id="${escapeHtml(r.c.id)}">${linkOptionsHtml(r.c, raijouAll, shiryouAll)}</select>` : '<span class="z">名前が一致</span>'}</td></tr>`; }).join('')
     + `</tbody></table></div>`
     + `<p class="agg-note">※名前で照合しています（表記の違い・ご家族の別名義などで見つからない場合は「記録なし」になり、進捗のきっかけ欄があればそれを使います）。資料請求の「知った媒体」は、来場のきっかけと同じ呼び方にそろえています（例：ｽｰﾓﾈｯﾄ→SUUMOネット、検索ｻｲﾄ→検索サイト）。</p>`;
   return html + `</div></details>`;
@@ -3243,6 +3299,7 @@ async function renderAgg(){
   const shiryouPeriod = shiryouAll.filter(s=>inPeriod(s.date, currentPeriod));
   const shiryou = shiryouPeriod.filter(s=>aggCategory(s) === ''); // エリア外・対応中・第49期以降の削除客は集計の割合に含めない
   const shinchoku = shinchokuAll.filter(p=>inPeriod(p.date, currentPeriod));
+  buildContractAlias(shinchokuAll, raijouAll, shiryouAll);
   const outCount = shiryouPeriod.filter(s=>aggCategory(s) === 'out').length;
   const delExclCount = shiryouPeriod.filter(s=>aggCategory(s) === 'del').length;        // 削除客（第49期以降。集計の対象外）
   const pendingCountAgg = shiryouPeriod.filter(s=>aggCategory(s) === 'pend').length;
@@ -3448,6 +3505,14 @@ async function renderAgg(){
       let pos = 0, seen = 0;
       while(pos < formatted.length && seen < before){ if(/\d/.test(formatted[pos])) seen++; pos++; }
       try{ input.setSelectionRange(pos, pos); }catch(e){}
+    });
+  });
+  content.querySelectorAll('.link-sel').forEach(sel=>{
+    sel.addEventListener('change', async ()=>{
+      const y = window.scrollY;
+      try{ await updateRecord('shinchoku', sel.dataset.id, linkPatchFrom(sel.value)); toast(sel.value ? (sel.value === 'none' ? '記録なし（確認済み）にしました' : '本人と結びつけました') : '結びつけを解除しました'); }
+      catch(e){ toast('保存できませんでした：' + (e.message || e)); }
+      await renderAgg(); window.scrollTo(0, y);
     });
   });
   content.querySelectorAll('.funnel-target-input').forEach(input=>{
@@ -4053,7 +4118,7 @@ function switchView(name){
   moveNavGlider();
   if(name==='dash') renderDashboard();
   if(name==='agg') renderAgg();
-  if(name==='stage'){ editingStageId = null; document.getElementById('form-stage-submit-btn').textContent = '進捗を保存'; populateNameSuggestions(); renderStageRecent(); document.getElementById('st-date').value = formatDateLocal(new Date()); updateStageFieldVisibility(); }
+  if(name==='stage'){ editingStageId = null; stLinkCurrent = null; document.getElementById('form-stage-submit-btn').textContent = '進捗を保存'; populateNameSuggestions(); renderStageRecent(); document.getElementById('st-date').value = formatDateLocal(new Date()); updateStageFieldVisibility(); }
   if(name==='periods') renderPeriods();
   if(name==='visit'){ editingRaijouId = null; document.getElementById('form-visit-submit-btn').textContent = '来場情報を保存'; pendingReservationId = null; selectedInterests = new Set(); renderInterestChips(); document.getElementById('v-date').value = formatDateLocal(new Date()); document.getElementById('line-paste').value=''; document.getElementById('line-parse-result').textContent=''; document.getElementById('v-address').value=''; document.getElementById('v-landy').checked=false; document.getElementById('v-thanks-sent').checked=false; document.getElementById('v-reservation-booked-date').value=''; document.getElementById('v-reservation-method').value=''; document.getElementById('v-dm').value=''; document.getElementById('v-land').value=''; document.getElementById('v-hopearea').value=''; document.getElementById('v-hopearea-wrap').classList.add('hidden'); document.getElementById('v-trigger-other').value=''; vTriggerPicker.set([]); document.getElementById('v-deleted').checked=false; populateLinkedShiryouOptions(); }
   if(name==='shiryou'){ editingShiryouId = null; document.getElementById('form-shiryou-submit-btn').textContent = '資料請求情報を保存'; document.getElementById('s-date').value = formatDateLocal(new Date()); document.getElementById('mail-paste').value=''; document.getElementById('mail-parse-result').textContent=''; document.getElementById('s-media-other').value=''; document.getElementById('s-media-other-wrap').classList.add('hidden'); document.getElementById('s-land').value=''; document.getElementById('s-send1-actual').value=''; document.getElementById('s-send2-actual').value=''; document.getElementById('s-outofarea').checked=false; document.getElementById('s-pending').checked=false; document.getElementById('s-kubun').value=''; document.getElementById('s-send1-skip').checked=false; document.getElementById('s-send2-skip').checked=false; calcSendDates(); }
@@ -4146,6 +4211,7 @@ async function editStage(id){
   if(!rec){ toast('データが見つかりませんでした'); return; }
   switchView('stage');
   editingStageId = id;
+  stLinkCurrent = { linkRaijouId: rec.linkRaijouId || '', linkShiryouId: rec.linkShiryouId || '', noVisitRecord: !!rec.noVisitRecord };
   document.getElementById('st-name').value = rec.name || '';
   if(rec.stage) document.getElementById('st-stage').value = rec.stage;
   document.getElementById('st-stage').dispatchEvent(new Event('change'));
@@ -4156,6 +4222,7 @@ async function editStage(id){
   document.getElementById('st-trigger').dispatchEvent(new Event('change'));
   document.getElementById('st-trigger-other').value = rec.triggerOther || '';
   document.getElementById('st-referral').checked = !!rec.referral;
+  refreshStageLink();
   document.getElementById('st-land-check').checked = !!rec.landOwned;
   document.getElementById('st-land-check').dispatchEvent(new Event('change'));
   document.getElementById('st-land-option').value = rec.landOption || '';
@@ -4807,6 +4874,21 @@ async function findRaijouByName(name){
 }
 
 (function(){ const st = document.getElementById('st-trigger'); st.innerHTML = '<option value="">未選択</option>' + TRIGGER_OPTIONS.map(o=>`<option>${o}</option>`).join(''); })();
+// 請負契約の入力：名前が来場・資料請求の記録と一致しないとき、同じ名字の候補を出す
+let stLinkCurrent = null; // 編集中の契約の結びつけ（{linkRaijouId, linkShiryouId, noVisitRecord}）
+async function refreshStageLink(){
+  const wrap = document.getElementById('st-link-wrap'), sel = document.getElementById('st-link');
+  const name = document.getElementById('st-name').value.trim();
+  if(document.getElementById('st-stage').value !== '請負契約' || !name){ wrap.classList.add('hidden'); return; }
+  const raijouAll = await getAll('raijou').catch(()=>[]), shiryouAll = await getAll('shiryou').catch(()=>[]);
+  const c = Object.assign({ id:'', name, date: document.getElementById('st-date').value }, stLinkCurrent || {});
+  const k = nameKey(name);
+  const exact = [...raijouAll, ...shiryouAll].some(r=>sameNameKey(k, nameKey(r.name)));
+  const hasLink = !!(c.linkRaijouId || c.linkShiryouId || c.noVisitRecord);
+  if(exact && !hasLink){ wrap.classList.add('hidden'); return; }
+  sel.innerHTML = linkOptionsHtml(c, raijouAll, shiryouAll);
+  wrap.classList.remove('hidden');
+}
 async function autoFillContractTrigger(){
   const stTriggerEl = document.getElementById('st-trigger');
   if(stTriggerEl.value) return; // すでに選択されている場合は上書きしない
@@ -4826,6 +4908,7 @@ function updateStageFieldVisibility(){
   const isContract = document.getElementById('st-stage').value === '請負契約';
   document.getElementById('st-contract-fields').classList.toggle('hidden', !isContract);
   if(isContract) autoFillContractTrigger();
+  refreshStageLink();
 
   const isApplication = document.getElementById('st-stage').value === '建築申込';
   const needsLandFields = isContract || isApplication;
@@ -4864,6 +4947,8 @@ document.getElementById('st-subsidy-type').addEventListener('change', ()=>{
   if(!isOther) document.getElementById('st-subsidy-other').value = '';
 });
 document.getElementById('st-name').addEventListener('change', autoFillContractTrigger);
+document.getElementById('st-name').addEventListener('change', refreshStageLink);
+document.getElementById('st-date').addEventListener('change', refreshStageLink);
 document.getElementById('st-trigger').addEventListener('change', ()=>{
   const isOther = document.getElementById('st-trigger').value === 'その他';
   document.getElementById('st-trigger-other-wrap').classList.toggle('hidden', !isOther);
@@ -5351,6 +5436,8 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
     executionStaff: document.getElementById('st-execution-staff').value,
     subsidyType, subsidyOther
   };
+  // 請負契約で結びつけの欄が出ているときは、その選択を保存する
+  if(stage === '請負契約' && !document.getElementById('st-link-wrap').classList.contains('hidden')) Object.assign(rec, linkPatchFrom(document.getElementById('st-link').value));
   // 補助金は、同じお客様が種類の違う補助金を使うことがあるため、種類まで同じときだけ重複として確認する
   const dup = editingStageId ? null : await findDuplicate('shinchoku', rec.name, r => r.stage === rec.stage
     && (rec.stage !== '補助金' || ((r.subsidyType || '') === subsidyType && (r.subsidyOther || '') === subsidyOther)));
