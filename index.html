@@ -578,7 +578,7 @@
         <div>
           <label>接客担当</label>
           <select id="v-staff">
-            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
+            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
           </select>
         </div>
       </div>
@@ -755,7 +755,7 @@
           <div>
             <label>担当</label>
             <select id="rv-staff">
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
             </select>
           </div>
         </div>
@@ -1008,7 +1008,7 @@
         <div id="st-staff-wrap">
           <label>担当</label>
           <select id="st-staff">
-            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
+            <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
           </select>
         </div>
       </div>
@@ -1018,14 +1018,14 @@
             <label>アポ担当</label>
             <select id="st-appointment-staff">
               <option value="">未選択</option>
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
             </select>
           </div>
           <div>
             <label>実行担当</label>
             <select id="st-execution-staff">
               <option value="">未選択</option>
-              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>その他</option><option>不明</option>
+              <option>社長</option><option>北爪</option><option>星野</option><option>山﨑</option><option>細野</option><option>髙橋</option><option>島田</option><option>宮田</option><option>関</option><option>その他</option><option>不明</option>
             </select>
           </div>
         </div>
@@ -1200,7 +1200,7 @@ document.addEventListener('submit', function(e){ e.preventDefault(); }, true);
 
 
 const INTERESTS = ['伝統','技術','断熱','耐震','デザイン','在来','ＳＥ','造作','素材','大工','間取','長期','価格','理念','アフター'];
-const STAFF = ['社長','北爪','星野','山﨑','細野','髙橋','島田','宮田','その他','不明'];
+const STAFF = ['社長','北爪','星野','山﨑','細野','髙橋','島田','宮田','関','その他','不明'];
 const STAGES = ['資金計画','敷地調査','プラン','見積','建築申込','請負契約','確認申請','長期・ZEH','補助金'];
 // 期比較の集計値（過去期の実績・目標・担当者別）は公開HTMLに持たず、共有保存先の 'periodData' から読み込む
 let PERIOD_SUMMARY = {}, QUARTERLY_BREAKDOWNS = {}, FUNNEL_DATA = {}, STAFF_DETAIL = {};
@@ -2850,6 +2850,188 @@ function convCardHtml(visits, stages){
   const kpi = CONTRACT_RATE_KPI ? `／目標${CONTRACT_RATE_KPI}%` : '';
   return `<div class="metric"><div class="num">${rateText(c, v)}</div><div class="lbl">来場からの成約率</div><div class="sub">請負契約 ${c}件 ÷ 来場 ${v}組${kpi}</div></div>`;
 }
+// ===== 傾向分析（入力を増やさず、今あるデータで出す） =====
+// 住所から市町村を取り出す（群馬県外は「県外（○○県）」にまとめる）
+function areaOf(addr){
+  let a = String(addr || '').replace(/^〒?\s*\d{3}-?\d{4}/, '').replace(/[\s　]/g, '');
+  if(!a) return '不明';
+  let pref = '';
+  const pm = a.match(/^(東京都|北海道|京都府|大阪府|.{2,3}?県)/);
+  if(pm){ pref = pm[1]; a = a.slice(pref.length); }
+  let city = '';
+  a = a.replace(/髙/g, '高');
+  // 「玉村町」のように町・村が続く名前は、続きまで含める
+  if(/^[^市]*?郡/.test(a)) city = ((a.match(/^.+?郡(.+?[町村])(?![町村])/) || [])[1] || '');
+  else city = (a.match(/^(.+?市)/) || [])[1] || (a.match(/^(.+?[町村])(?![町村])/) || [])[1] || '';
+  if(pref && pref !== '群馬県') return '県外（' + pref + '）';
+  return city || '不明';
+}
+function median(arr){ if(!arr.length) return null; const b = arr.slice().sort((x,y)=>x-y), m = Math.floor(b.length / 2); return b.length % 2 ? b[m] : Math.round((b[m-1] + b[m]) / 2); }
+function trendSectionHtml(d){
+  const { shiryouPeriod, raijou, shinchoku, raijouAll, shiryouAll, shinchokuAll } = d;
+  const contractsAll = contractsOf(shinchokuAll);
+  const contracted = new Set(visitorsContracted(raijou, contractsAll).map(r=>r.id));
+  const overall = raijou.length ? contracted.size / raijou.length : 0;
+  const rateTd = (c, v) => {
+    if(!v) return '<td class="n"><span class="z">―</span></td>';
+    const r = c / v, good = v >= 5 && r > overall && c > 0;
+    return `<td class="n"${good ? ' style="color:var(--ok); font-weight:700;"' : ''}>${fmtPct(c, v)}</td>`;
+  };
+  const days = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+  // 名前で照合するための下ごしらえ
+  const keyed = list => list.filter(r=>r.date).map(r=>({ k: nameKey(r.name), d: r.date }));
+  const sameName = (k1, k2) => k1.length >= 2 && k2.length >= 2 && (k1 === k2 || k1.indexOf(k2) >= 0 || k2.indexOf(k1) >= 0);
+  const earliestBefore = (pool, name, date) => { const k = nameKey(name); let best = null; pool.forEach(x=>{ if(x.d <= date && sameName(k, x.k) && (!best || x.d < best)) best = x.d; }); return best; };
+  const stagePool = st => keyed(shinchokuAll.filter(p=>p.stage === st));
+  const pools = { shiryou: keyed(shiryouAll), raijou: keyed(raijouAll) };
+  STAGES.forEach(st=>{ pools[st] = stagePool(st); });
+  // 1) 段階ごとにかかる日数（後の段階がこの期間にあった人について、前の段階からの日数）
+  const spans = [
+    ['資料請求 → 来場', raijou, 'shiryou'],
+    ['来場 → 資金計画', shinchoku.filter(p=>p.stage === '資金計画'), 'raijou'],
+    ['資金計画 → プラン', shinchoku.filter(p=>p.stage === 'プラン'), '資金計画'],
+    ['プラン → 建築申込', shinchoku.filter(p=>p.stage === '建築申込'), 'プラン'],
+    ['建築申込 → 請負契約', shinchoku.filter(p=>p.stage === '請負契約'), '建築申込'],
+    ['来場 → 請負契約（全体）', shinchoku.filter(p=>p.stage === '請負契約'), 'raijou'],
+  ].map(([label, laters, poolKey])=>{
+    const ds = [];
+    laters.forEach(r=>{ if(!r.date) return; const e = earliestBefore(pools[poolKey], r.name, r.date); if(e) ds.push(days(e, r.date)); });
+    return { label, n: ds.length, total: laters.length, avg: ds.length ? Math.round(ds.reduce((a,b)=>a+b, 0) / ds.length) : null, med: median(ds) };
+  });
+  let html = `<details class="agg-group" open><summary class="agg-group-summary">📊 傾向分析（今あるデータから）</summary><div class="agg-group-body">`;
+  html += `<h3 class="agg-sub">段階ごとにかかる日数 <span>後の段階がこの期間にあった人について、名前が一致する前の段階からの日数</span></h3>`
+    + `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>区間</th><th class="n">対象</th><th class="n">平均</th><th class="n">中央値</th></tr></thead><tbody>`
+    + spans.map(x=>`<tr${/全体/.test(x.label) ? ' class="total"' : ''}><td>${x.label}</td><td class="n">${x.n}人<small>／${x.total}件中</small></td><td class="n">${x.avg === null ? '<span class="z">―</span>' : x.avg + '日'}</td><td class="n">${x.med === null ? '<span class="z">―</span>' : '<b>' + x.med + '日</b>'}</td></tr>`).join('')
+    + `</tbody></table></div><p class="agg-note">※中央値＝半数の人がこの日数以内。平均は長くかかった人に引っ張られるので、目安は中央値で見てください。「対象」は前の段階の記録が名前で見つかった人数です。</p>`;
+  // 2)〜4) 来場者のうち、のちに契約した人の割合（グループ別）
+  const note = `<p class="agg-note">※「契約済み」＝この期間に来場した人のうち、のちに請負契約の記録がある人（名前で照合）。最近の来場はまだ契約に至っていない人が多いので、比べるときは「全期間」や過去の期で見てください。全体（${fmtPct(contracted.size, raijou.length)}）より高く、来場5組以上のものを緑にしています。</p>`;
+  const groupTable = (title, head, groups, extraCol, order) => {
+    const pos = k => { const i = (order || []).indexOf(k); return i < 0 ? 99 : i; };
+    const keys = Object.keys(groups).sort((a,b)=>(a === '不明') - (b === '不明') || (order ? pos(a) - pos(b) : 0) || groups[b].v - groups[a].v || (groups[b].s||0) - (groups[a].s||0));
+    return `<h3 class="agg-sub">${title}</h3><div class="list-table-wrap"><table class="agg-table"><thead><tr><th>${head}</th>${extraCol ? '<th class="n">資料請求</th>' : ''}<th class="n">来場</th><th class="n">うち契約済み</th><th class="n">成約率</th></tr></thead><tbody>`
+      + keys.map(k=>{ const g = groups[k]; return `<tr><td>${escapeHtml(k)}</td>${extraCol ? `<td class="n">${zero(g.s || 0)}</td>` : ''}<td class="n">${zero(g.v)}</td><td class="n">${zero(g.c)}</td>${rateTd(g.c, g.v)}</tr>`; }).join('')
+      + `<tr class="total"><td>合計</td>${extraCol ? `<td class="n">${shiryouPeriod.length}</td>` : ''}<td class="n">${raijou.length}</td><td class="n">${contracted.size}</td><td class="n">${fmtPct(contracted.size, raijou.length)}</td></tr></tbody></table></div>`;
+  };
+  const add = (groups, key, r) => { const g = groups[key] = groups[key] || { v:0, c:0, s:0 }; g.v++; if(contracted.has(r.id)) g.c++; };
+  // きっかけ別（複数回答はそれぞれに数える）
+  const byTrig = {}; raijou.forEach(r=>{ const t = triggersOf(r).map(firstChannelLabel); (t.length ? t : ['不明']).forEach(k=>add(byTrig, k, r)); });
+  // 来場場所別
+  const byPlace = {}; raijou.forEach(r=>add(byPlace, r.place || '不明', r));
+  // エリア別（資料請求も並べる）
+  const byArea = {}; raijou.forEach(r=>add(byArea, areaOf(r.address), r));
+  shiryouPeriod.forEach(s=>{ const k = areaOf(s.address); const g = byArea[k] = byArea[k] || { v:0, c:0, s:0 }; g.s++; });
+  // エリアは件数の少ないところを「その他の地域」にまとめる
+  const areaKeys = Object.keys(byArea).sort((a,b)=>(byArea[b].v + byArea[b].s) - (byArea[a].v + byArea[a].s));
+  const areaGroups = {};
+  areaKeys.forEach((k, i)=>{ const dest = (i < 15 || k === '不明') ? k : 'その他の地域'; const g = areaGroups[dest] = areaGroups[dest] || { v:0, c:0, s:0 }; g.v += byArea[k].v; g.c += byArea[k].c; g.s += byArea[k].s; });
+  // ランク別・土地別
+  const byRankL = {}, byRankN = {}, byLand = {};
+  raijou.forEach(r=>{ const [l, n] = String(r.rank || '').split('-'); add(byRankL, l && l !== '不明' ? l : '不明', r); add(byRankN, n && n !== '不明' ? n : '不明', r); add(byLand, r.land || '不明', r); });
+  // 来場回数別（同じ名前の来場記録の数。人単位で数える）
+  const allVisitKeys = raijouAll.filter(r=>r.date).map(r=>({ k: nameKey(r.name), d: r.date }));
+  const persons = {};
+  raijou.forEach(r=>{
+    const k = nameKey(r.name); if(k.length < 2) return;
+    const p = persons[k] = persons[k] || { c:false, n:0 };
+    if(contracted.has(r.id)) p.c = true;
+    p.n = Math.max(p.n, allVisitKeys.filter(x=>x.k === k).length || 1);
+  });
+  const byTimes = {};
+  Object.values(persons).forEach(p=>{ const key = p.n >= 3 ? '3回以上' : p.n + '回'; const g = byTimes[key] = byTimes[key] || { v:0, c:0, s:0 }; g.v++; if(p.c) g.c++; });
+  const personTotal = Object.keys(persons).length, personC = Object.values(persons).filter(p=>p.c).length;
+  html += groupTable('きっかけ別の成約率 <span>複数回答はそれぞれに数えます</span>', '来場のきっかけ', byTrig)
+    + groupTable('来場場所別の成約率', '来場場所', byPlace)
+    + groupTable('ランク別の成約率（A〜E）', 'ランク', byRankL, false, ['A','B','C','D','E'])
+    + groupTable('ランク別の成約率（1〜5）', 'ランク', byRankN, false, ['1','2','3','4','5'])
+    + groupTable('土地の状況別の成約率', '土地', byLand, false, ['あり','あり(建替)','あり(親等)','あり(購入済)','検討中','なし'])
+    + `<h3 class="agg-sub">来場回数別の成約率 <span>同じ名前の来場記録の数（人単位）</span></h3><div class="list-table-wrap"><table class="agg-table"><thead><tr><th>来場回数</th><th class="n">人数</th><th class="n">うち契約済み</th><th class="n">成約率</th></tr></thead><tbody>`
+    + ['1回','2回','3回以上'].filter(k=>byTimes[k]).map(k=>`<tr><td>${k}</td><td class="n">${byTimes[k].v}</td><td class="n">${zero(byTimes[k].c)}</td>${rateTd(byTimes[k].c, byTimes[k].v)}</tr>`).join('')
+    + `<tr class="total"><td>合計</td><td class="n">${personTotal}</td><td class="n">${personC}</td><td class="n">${fmtPct(personC, personTotal)}</td></tr></tbody></table></div>`
+    + `<p class="agg-note">※再来場を「来場」として登録している場合に、2回目以降が数えられます（新規来場だけを記録している期間は、ほぼ「1回」になります）。</p>`
+    + groupTable('エリア別の反響と成約率 <span>現住所の市町村（多い順に15地域）</span>', '市町村', areaGroups, true);
+  // 媒体別の資料請求→来場率
+  const visitPool = raijouAll.filter(r=>r.date).map(r=>({ k: nameKey(r.name), d: r.date, id: r.id, sid: r.linkedShiryouId }));
+  const contractedAll = new Set(visitorsContracted(raijouAll, contractsAll).map(r=>r.id));
+  const byMedia = {};
+  shiryouPeriod.forEach(sr=>{
+    const m = sr.media ? (FIRST_MEDIA_MAP[sr.media] || sr.media) : (sr.source === 'ｽｰﾓ注文住宅' ? 'SUUMOネット' : '不明');
+    const g = byMedia[m] = byMedia[m] || { n:0, v:0, c:0 };
+    g.n++;
+    const k = nameKey(sr.name);
+    const hits = visitPool.filter(x=>x.sid === sr.id || (sr.date && x.d >= sr.date && sameName(k, x.k)));
+    if(hits.length){ g.v++; if(hits.some(x=>contractedAll.has(x.id))) g.c++; }
+  });
+  const mKeys = Object.keys(byMedia).sort((a,b)=>(a === '不明') - (b === '不明') || byMedia[b].n - byMedia[a].n);
+  const mTot = mKeys.reduce((t,k)=>({ n:t.n + byMedia[k].n, v:t.v + byMedia[k].v, c:t.c + byMedia[k].c }), { n:0, v:0, c:0 });
+  html += `<h3 class="agg-sub">媒体別の資料請求→来場率 <span>この期間の資料請求のうち、のちに来場・契約した人</span></h3><div class="list-table-wrap"><table class="agg-table"><thead><tr><th>知った媒体</th><th class="n">資料請求</th><th class="n">来場</th><th class="n">来場率</th><th class="n">契約</th><th class="n">契約率</th></tr></thead><tbody>`
+    + mKeys.map(k=>{ const g = byMedia[k]; const good = g.n >= 5 && g.v / g.n > (mTot.n ? mTot.v / mTot.n : 0) && g.v > 0; return `<tr><td>${escapeHtml(k)}</td><td class="n">${g.n}</td><td class="n">${zero(g.v)}</td><td class="n"${good ? ' style="color:var(--ok); font-weight:700;"' : ''}>${fmtPct(g.v, g.n)}</td><td class="n">${zero(g.c)}</td><td class="n">${g.n ? fmtPct(g.c, g.n) : '―'}</td></tr>`; }).join('')
+    + `<tr class="total"><td>合計</td><td class="n">${mTot.n}</td><td class="n">${mTot.v}</td><td class="n">${fmtPct(mTot.v, mTot.n)}</td><td class="n">${mTot.c}</td><td class="n">${fmtPct(mTot.c, mTot.n)}</td></tr></tbody></table></div>`;
+  // きっかけ別の平均契約金額（この期間の請負契約を、最初のきっかけで分ける）
+  const cons = shinchoku.filter(p=>p.stage === '請負契約');
+  const byAmt = {};
+  cons.forEach(c=>{ const f = firstTouchOf(c, raijouAll, shiryouAll); const a = parseAmount(c.amount); const g = byAmt[f.channel] = byAmt[f.channel] || { n:0, sum:0, withAmt:0 }; g.n++; if(a > 0){ g.sum += a; g.withAmt++; } });
+  const aKeys = Object.keys(byAmt).sort((a,b)=>(a === '不明') - (b === '不明') || byAmt[b].sum - byAmt[a].sum);
+  const aTot = aKeys.reduce((t,k)=>({ n:t.n + byAmt[k].n, sum:t.sum + byAmt[k].sum, w:t.w + byAmt[k].withAmt }), { n:0, sum:0, w:0 });
+  html += `<h3 class="agg-sub">きっかけ別の契約金額 <span>この期間の請負契約を、最初のきっかけで分けています</span></h3>`
+    + (cons.length ? `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>最初のきっかけ</th><th class="n">契約</th><th class="n">平均金額</th><th class="n">合計金額</th><th class="n">金額の構成比</th></tr></thead><tbody>`
+      + aKeys.map(k=>{ const g = byAmt[k]; return `<tr><td>${escapeHtml(k)}</td><td class="n">${g.n}</td><td class="n">${g.withAmt ? yen(g.sum / g.withAmt) : '<span class="z">―</span>'}</td><td class="n">${g.sum ? yen(g.sum) : '<span class="z">·</span>'}</td><td class="n">${aTot.sum ? fmtPct(g.sum, aTot.sum) : '―'}</td></tr>`; }).join('')
+      + `<tr class="total"><td>合計</td><td class="n">${aTot.n}</td><td class="n">${aTot.w ? yen(aTot.sum / aTot.w) : ''}</td><td class="n">${yen(aTot.sum)}</td><td class="n">100%</td></tr></tbody></table></div>`
+      : `<p class="bd-empty">この期間の請負契約はありません</p>`);
+  html += note;
+  return html + `</div></details>`;
+}
+
+// ===== 契約者の最初のきっかけ =====
+// 請負契約のお客様ごとに、名前が一致する資料請求・来場の記録（契約日以前）のうち一番古いものを「最初の接点」とし、
+// そのときの「知った媒体」（資料請求）または「きっかけ」（来場）を最初のきっかけとして数える
+const FIRST_MEDIA_MAP = { 'ｽｰﾓﾈｯﾄ':'SUUMOネット', 'ｽｰﾓ注文住宅':'SUUMO注文住宅', '検索ｻｲﾄ':'検索サイト（Google・Yahoo）', 'ｲﾝｽﾀ':'Instagram', '紹介':'友人・知人の紹介',
+  '重木HP':'重量木骨の家サイト', 'すみか':'すみかくらぶ(上毛新聞)', 'ﾄﾞｺﾀﾃ':'ドコタテ(Webサイト)', 'ｺﾝｸｰﾙ':'「群馬の家」建築設計コンクール', 'FB':'Facebook',
+  'ﾋﾟﾝﾀﾚｽﾄ':'ピンタレスト', 'E-Dappe':'E-Dappe(い〜だっぺ雑誌)', 'Web広告':'Web広告', 'その他':'その他' };
+function firstChannelLabel(v){ return (v === 'Google検索' || v === 'Yahoo検索') ? '検索サイト（Google・Yahoo）' : v; }
+function firstTouchOf(contract, raijouAll, shiryouAll){
+  const k = nameKey(contract.name);
+  const cd = contract.date || '';
+  const same = r => { const k2 = nameKey(r.name); return k.length >= 2 && k2.length >= 2 && (k2 === k || k2.indexOf(k) >= 0 || k.indexOf(k2) >= 0) && (!cd || !r.date || r.date <= cd); };
+  const cands = [
+    ...shiryouAll.filter(same).map(r=>({ kind:'資料請求', date: r.date || '', rec: r, order: 0 })),
+    ...raijouAll.filter(same).map(r=>({ kind:'来場', date: r.date || '', rec: r, order: 1 })),
+  ].sort((a,b)=>((a.date ? 0 : 1) - (b.date ? 0 : 1)) || a.date.localeCompare(b.date) || (a.order - b.order));
+  const f = cands[0];
+  if(!f){
+    const t = canonTrigger(contract.trigger, contract.triggerOther);
+    return { kind:'記録なし', date:'', channel: t ? firstChannelLabel(t) : '不明', all: t ? [firstChannelLabel(t)] : [], detail: t ? '進捗のきっかけ欄から' : '資料請求・来場の記録が見つかりません', other: contract.triggerOther || '' };
+  }
+  if(f.kind === '資料請求'){
+    const m = f.rec.media ? (FIRST_MEDIA_MAP[f.rec.media] || f.rec.media) : (f.rec.source === 'ｽｰﾓ注文住宅' ? 'SUUMOネット' : (f.rec.source ? f.rec.source + '（媒体未記入）' : '不明'));
+    return { kind:'資料請求', date: f.date, channel: m, all: [m], detail: '反響先：' + (f.rec.source || '―'), other: f.rec.mediaOther || '' };
+  }
+  const ts = triggersOf(f.rec).map(firstChannelLabel);
+  return { kind:'来場', date: f.date, channel: ts[0] || '不明', all: ts, detail: f.rec.place ? '来場場所：' + f.rec.place : '', other: f.rec.triggerOther || '' };
+}
+function firstTouchSectionHtml(contracts, raijouAll, shiryouAll){
+  let html = `<details class="agg-group" open><summary class="agg-group-summary">🧭 契約者の最初のきっかけ</summary><div class="agg-group-body">`;
+  if(!contracts.length) return html + `<p class="bd-empty">この期間の請負契約はありません</p></div></details>`;
+  const rows = contracts.map(c=>Object.assign({ c }, firstTouchOf(c, raijouAll, shiryouAll)))
+    .sort((a,b)=>(a.c.date || '').localeCompare(b.c.date || ''));
+  const days = r => (r.date && r.c.date) ? Math.round((new Date(r.c.date) - new Date(r.date)) / 86400000) : null;
+  // 集計（1契約＝1件。きっかけが複数ある来場は、1つ目で数える）
+  const agg = {};
+  rows.forEach(r=>{ const a = agg[r.channel] = agg[r.channel] || { n:0, s:0, v:0, x:0, d:[] }; a.n++; if(r.kind === '資料請求') a.s++; else if(r.kind === '来場') a.v++; else a.x++; const d = days(r); if(d !== null) a.d.push(d); });
+  const keys = Object.keys(agg).sort((a,b)=>(a === '不明') - (b === '不明') || agg[b].n - agg[a].n);
+  const max = Math.max(1, ...keys.map(k=>agg[k].n));
+  const avg = arr => arr.length ? Math.round(arr.reduce((x,y)=>x+y, 0) / arr.length) : null;
+  const allDays = rows.map(days).filter(d=>d !== null);
+  html += `<p class="agg-note" style="margin:8px 0 10px;">この期間に請負契約した ${rows.length}件 について、名前が一致する資料請求・来場の記録のうち一番古いもの（契約日以前）を「最初の接点」とし、そのときの<b>知った媒体（資料請求）</b>または<b>きっかけ（来場）</b>を数えています。きっかけが複数ある場合は1つ目で数えます。最初の接点から契約までは平均 <b>${avg(allDays) ?? '―'}日</b>です。</p>`;
+  html += `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>最初のきっかけ</th><th></th><th class="n">契約</th><th class="n">割合</th><th class="n">資料請求から</th><th class="n">来場から</th><th class="n">記録なし</th><th class="n">契約までの平均日数</th></tr></thead><tbody>`
+    + keys.map(k=>{ const a = agg[k]; return `<tr><td>${escapeHtml(k)}</td><td class="bd-bar"><span><i style="width:${Math.round(a.n / max * 100)}%"></i></span></td><td class="n"><b>${a.n}</b></td><td class="n">${fmtPct(a.n, rows.length)}</td><td class="n">${zero(a.s)}</td><td class="n">${zero(a.v)}</td><td class="n">${zero(a.x)}</td><td class="n">${avg(a.d) === null ? '<span class="z">―</span>' : avg(a.d) + '日'}</td></tr>`; }).join('')
+    + `<tr class="total"><td>合計</td><td></td><td class="n">${rows.length}</td><td class="n">100%</td><td class="n">${rows.filter(r=>r.kind==='資料請求').length}</td><td class="n">${rows.filter(r=>r.kind==='来場').length}</td><td class="n">${rows.filter(r=>r.kind==='記録なし').length}</td><td class="n">${avg(allDays) === null ? '' : avg(allDays) + '日'}</td></tr></tbody></table></div>`;
+  html += `<h3 class="agg-sub">契約ごとの一覧 <span>契約日の順</span></h3>`
+    + `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>契約日</th><th>氏名</th><th>契約担当</th><th>最初の接点</th><th>接点の日付</th><th>最初のきっかけ</th><th>補足</th><th class="n">契約まで</th></tr></thead><tbody>`
+    + rows.map(r=>{ const d = days(r); return `<tr><td>${escapeHtml(r.c.date || '')}</td><td>${escapeHtml(r.c.name || '')}</td><td>${escapeHtml(r.c.staff || '')}</td><td>${r.kind === '記録なし' ? '<span class="z">記録なし</span>' : r.kind}</td><td>${escapeHtml(r.date || '')}</td><td><b>${escapeHtml(r.all.join('・') || r.channel)}</b>${r.other ? '<small>（' + escapeHtml(r.other) + '）</small>' : ''}</td><td><small>${escapeHtml(r.detail || '')}</small></td><td class="n">${d === null ? '<span class="z">―</span>' : d + '日'}</td></tr>`; }).join('')
+    + `</tbody></table></div>`
+    + `<p class="agg-note">※名前で照合しています（表記の違い・ご家族の別名義などで見つからない場合は「記録なし」になり、進捗のきっかけ欄があればそれを使います）。資料請求の「知った媒体」は、来場のきっかけと同じ呼び方にそろえています（例：ｽｰﾓﾈｯﾄ→SUUMOネット、検索ｻｲﾄ→検索サイト）。</p>`;
+  return html + `</div></details>`;
+}
 function convSectionHtml(raijouAll, stagesAll, visits, stages){
   const contractsAll = contractsOf(stagesAll);
   const rowsHtml = (rows) => rows.map(r=>`<tr${r.cls?` class="${r.cls}"`:''}><td>${r.label}</td><td class="n">${r.v}組</td><td class="n">${r.c === null ? '進捗データなし' : r.c + '件'}</td><td class="n"><b>${r.c === null ? '―' : rateText(r.c, r.v)}</b></td>${r.cum ? `<td class="n">${r.cum.v}組</td><td class="n">${r.cum.c}件</td><td class="n">${rateText(r.cum.c, r.cum.v)}</td>` : ''}${r.cohort !== undefined ? `<td class="n">${r.cohort}組（${rateText(r.cohort, r.v)}）</td>` : ''}</tr>`).join('');
@@ -3084,6 +3266,8 @@ async function renderAgg(){
   </div>`;
 
   html += convSectionHtml(raijouAll, shinchokuAll, raijou, shinchoku);
+  html += firstTouchSectionHtml(contractRecords, raijouAll, shiryouAll);
+  html += trendSectionHtml({ shiryouPeriod, raijou, shinchoku, raijouAll, shiryouAll, shinchokuAll });
 
   // ── 来場者・資料請求の基本集計 ──
   const interestPairs = INTERESTS.map(i=>[i, raijou.filter(r=>(r.interests || []).includes(i)).length]).sort((a,b)=>b[1]-a[1]);
@@ -3112,8 +3296,9 @@ async function renderAgg(){
     + flow.map(([st, v], i)=>`<tr${st === '請負契約' ? ' class="hl"' : ''}><td>${st}</td><td class="bd-bar"><span><i style="width:${Math.round(v / flowMax * 100)}%"></i></span></td><td class="n">${v}</td><td class="n">${i === 0 ? '' : fmtPct(v, raijou.length)}</td><td class="n">${i === 0 ? '' : fmtPct(v, flow[i - 1][1])}</td></tr>`).join('')
     + `</tbody></table></div>`;
 
-  // 担当者（期間内に動きのある人だけ。元スタッフも表示）
-  const staffSet = new Set();
+  // 担当者：今のスタッフ（STAFFの「その他」「不明」以外）は件数0でも表示。期間内に動きのある元スタッフ等も表示
+  const CURRENT_STAFF = STAFF.filter(x=>x !== 'その他' && x !== '不明');
+  const staffSet = new Set(CURRENT_STAFF);
   raijou.forEach(r=>r.staff && staffSet.add(r.staff));
   shinchoku.forEach(p=>{ [p.staff, p.appointmentStaff, p.executionStaff].forEach(x=>x && staffSet.add(x)); });
   const order = s => { const i = STAFF.indexOf(s); return i < 0 ? 50 : i; };
@@ -3150,7 +3335,7 @@ async function renderAgg(){
 
   // 担当者別 B：契約担当の実績（件数・構成比・売上・平均単価）
   const conStaff = Array.from(new Set(contractRecords.map(p=>p.staff).filter(Boolean)));
-  const bList = conStaff.sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
+  const bList = Array.from(new Set([...CURRENT_STAFF, ...conStaff])).sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   let tSales = 0, tCnt = 0;
   html += `<h3 class="agg-sub">担当者別 契約担当の実績</h3><div class="list-table-wrap"><table class="agg-table matrix"><thead><tr><th>契約担当</th>
     <th class="n hl">契約</th><th class="n">構成比</th><th class="n">売上</th><th class="n">平均単価</th></tr></thead><tbody>`
@@ -3181,7 +3366,7 @@ async function renderAgg(){
     ['担当別売上', m=>m.sales ? yen(m.sales) : '<span class="z">·</span>'],
     ['目標に対しての割合', m=>salesTarget ? fmtPct(m.sales, salesTarget) : '<span class="z">―</span>']
   ];
-  const hStaff = Array.from(new Set(shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)))
+  const hStaff = Array.from(new Set([...CURRENT_STAFF, ...shinchoku.filter(p=>['プラン', '建築申込', '請負契約'].includes(p.stage)).map(p=>p.stage === 'プラン' ? p.executionStaff : p.staff).filter(Boolean)]))
     .sort((a,b)=>order(a) - order(b) || a.localeCompare(b, 'ja'));
   const hBlock = (label, who) => {
     const ms = [0, 1, 2].map(h=>halfMetrics(who, h));
