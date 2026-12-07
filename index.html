@@ -369,6 +369,19 @@
   .listitem .meta{font-size:12.5px; color:var(--ink-soft); margin-top:4px; line-height:1.6;}
   .listitem .tags{margin-top:6px;}
   .tag-sm{display:inline-block; background:var(--wood-50); color:var(--wood-800); font-size:11px; padding:2px 8px; border-radius:999px; margin:0 4px 4px 0;}
+  .rank-diag-btn{background:#fff; border:1px solid var(--wood-400); color:var(--wood-800); border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer;}
+  .rank-diag-sum{margin-left:8px; font-size:13px; color:var(--ink-soft);}
+  .rank-sheet{margin-top:8px; border:1px solid var(--wood-200); border-radius:10px; background:#fff; padding:4px 10px 10px;}
+  .rank-sheet .rs-head{position:sticky; bottom:0; z-index:2; background:#fff; padding:8px 0; border-top:2px solid var(--wood-400); box-shadow:0 -4px 8px rgba(0,0,0,.06); display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:13px;}
+  .rank-sheet .rs-head b.rs-rank{font-size:20px; color:var(--wood-800);}
+  .rank-sheet .rs-cat{margin:10px 0 2px; font-size:12px; font-weight:700; color:var(--wood-600, #8C6E43);}
+  .rank-sheet .rs-item{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; padding:6px 0; border-bottom:1px dashed var(--wood-200);}
+  .rank-sheet .rs-q{flex:1 1 260px; font-size:13px;}
+  .rank-sheet .rs-q.unans{color:#b04a3a;}
+  .rank-sheet .rs-btns{display:flex; gap:4px;}
+  .rank-sheet .rs-btns button{border:1px solid var(--wood-400); background:#fff; color:var(--wood-800); border-radius:6px; padding:4px 8px; font-size:12px; cursor:pointer; white-space:nowrap;}
+  .rank-sheet .rs-btns button.on{background:var(--wood-800, #8C6E43); border-color:var(--wood-800, #8C6E43); color:#fff;}
+  .rank-sheet .rs-foot{margin-top:8px; font-size:12px; color:var(--ink-soft);}
   .rank-badge{display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 5px; border:1px solid var(--wood-400); border-radius:5px; background:#fff; color:var(--wood-800); font-size:11.5px; font-weight:700; margin-right:3px;}
   .badge-out{background:var(--danger-soft); color:var(--danger);}
   .badge-pending{background:#ffe7a3; color:#8a5a00;}
@@ -619,6 +632,11 @@
             <option>FB</option><option>ピンタレスト</option><option>その他</option>
           </select>
         </div>
+      </div>
+      <div class="full-w" id="v-rank-diag-wrap">
+        <button type="button" id="v-rank-diag-btn" class="rank-diag-btn">ランク診断（24項目で決める）</button>
+        <span id="v-rank-diag-summary" class="rank-diag-sum"></span>
+        <div id="v-rank-sheet" class="rank-sheet hidden"></div>
       </div>
       <div class="full-w" id="v-trigger-chips"><label>きっかけ</label></div>
       <div class="full-w hidden" id="v-trigger-other-wrap">
@@ -2715,7 +2733,7 @@ function buildRaijouCardDiv(it, stageMap, hasShiryou, linked){
         <button type="button" class="thanks-toggle ${it.thanksSent?'on':''}" data-id="${it.id}">${it.thanksSent?'✓ お礼済':'お礼未'}</button>
       </div>
     </div>
-    <div class="meta">${escapeHtml(it.place||'')} ／ 担当:${escapeHtml(it.staff||'')} ／ ランク ${rankBadgesHtml(it.rank)} ／ ${escapeHtml(triggerText(it))}${it.land?' ／ '+it.land:''}${it.hopeArea?'（希望:'+it.hopeArea+'）':''}${it.address?'<br>現住所:'+trimAddressToTown(it.address):''}${it.dmMethod?'<br>DM:'+it.dmMethod:''}${it.note?'<br>備考:'+it.note:''}</div>
+    <div class="meta">${escapeHtml(it.place||'')} ／ 担当:${escapeHtml(it.staff||'')} ／ ランク ${rankBadgesHtml(it.rank)}${(it.rankScores||[]).some(v=>v>0)?'（診断 '+it.rankScores.reduce((x,y)=>x+Number(y||0),0)+'点）':''} ／ ${escapeHtml(triggerText(it))}${it.land?' ／ '+it.land:''}${it.hopeArea?'（希望:'+it.hopeArea+'）':''}${it.address?'<br>現住所:'+trimAddressToTown(it.address):''}${it.dmMethod?'<br>DM:'+it.dmMethod:''}${it.note?'<br>備考:'+it.note:''}</div>
     <div class="tags">${shiryouBadge}${(it.interests||[]).map(i=>`<span class="tag-sm">${i}</span>`).join('')}${it.landy?'<span class="tag-sm">ランディ登録</span>':''}</div>
     <div class="stage-toggles">${stageChips}</div>
   `;
@@ -4235,7 +4253,7 @@ function switchView(name){
   if(name==='agg') renderAgg();
   if(name==='stage'){ editingStageId = null; stLinkCurrent = null; document.getElementById('form-stage-submit-btn').textContent = '進捗を保存'; populateNameSuggestions(); renderStageRecent(); document.getElementById('st-date').value = formatDateLocal(new Date()); updateStageFieldVisibility(); }
   if(name==='periods') renderPeriods();
-  if(name==='visit'){ editingRaijouId = null; document.getElementById('form-visit-submit-btn').textContent = '来場情報を保存'; pendingReservationId = null; selectedInterests = new Set(); renderInterestChips(); document.getElementById('v-date').value = formatDateLocal(new Date()); document.getElementById('line-paste').value=''; document.getElementById('line-parse-result').textContent=''; document.getElementById('v-address').value=''; document.getElementById('v-landy').checked=false; document.getElementById('v-thanks-sent').checked=false; document.getElementById('v-reservation-booked-date').value=''; document.getElementById('v-reservation-method').value=''; document.getElementById('v-dm').value=''; document.getElementById('v-land').value=''; document.getElementById('v-hopearea').value=''; document.getElementById('v-hopearea-wrap').classList.add('hidden'); document.getElementById('v-trigger-other').value=''; vTriggerPicker.set([]); document.getElementById('v-deleted').checked=false; populateLinkedShiryouOptions(); }
+  if(name==='visit'){ editingRaijouId = null; setRankScores([]); document.getElementById('form-visit-submit-btn').textContent = '来場情報を保存'; pendingReservationId = null; selectedInterests = new Set(); renderInterestChips(); document.getElementById('v-date').value = formatDateLocal(new Date()); document.getElementById('line-paste').value=''; document.getElementById('line-parse-result').textContent=''; document.getElementById('v-address').value=''; document.getElementById('v-landy').checked=false; document.getElementById('v-thanks-sent').checked=false; document.getElementById('v-reservation-booked-date').value=''; document.getElementById('v-reservation-method').value=''; document.getElementById('v-dm').value=''; document.getElementById('v-land').value=''; document.getElementById('v-hopearea').value=''; document.getElementById('v-hopearea-wrap').classList.add('hidden'); document.getElementById('v-trigger-other').value=''; vTriggerPicker.set([]); document.getElementById('v-deleted').checked=false; populateLinkedShiryouOptions(); }
   if(name==='shiryou'){ editingShiryouId = null; document.getElementById('form-shiryou-submit-btn').textContent = '資料請求情報を保存'; document.getElementById('s-date').value = formatDateLocal(new Date()); document.getElementById('mail-paste').value=''; document.getElementById('mail-parse-result').textContent=''; document.getElementById('s-media-other').value=''; document.getElementById('s-media-other-wrap').classList.add('hidden'); document.getElementById('s-land').value=''; document.getElementById('s-send1-actual').value=''; document.getElementById('s-send2-actual').value=''; document.getElementById('s-outofarea').checked=false; document.getElementById('s-pending').checked=false; document.getElementById('s-kubun').value=''; document.getElementById('s-send1-skip').checked=false; document.getElementById('s-send2-skip').checked=false; calcSendDates(); }
 }
 
@@ -4259,6 +4277,86 @@ window.addEventListener('resize', ()=>{ navGlider.classList.add('no-anim'); move
 if(document.fonts && document.fonts.ready) document.fonts.ready.then(moveNavGlider);
 
 // ===== 保存済みデータの編集 =====
+
+// ===== ランク診断（顧客ランク表のExcelと同じ24項目・3段階） =====
+var RANK_ITEMS = [
+  ['ＨＰ','来社前にホームページをしっかり見ているか'],
+  ['耐震性能','木造の家が好きか'],
+  ['耐震性能','耐震性は大切と考えているか（耐震等級3）'],
+  ['耐震性能','ＳＥ構法に興味があるか'],
+  ['断熱性能','省エネ性の高い家づくりに興味があるか'],
+  ['断熱性能','ある程度の予算であれば家の中の温度差のない快適な暮らしを求めるか'],
+  ['省エネ性能','光熱費を考慮した家づくりを検討したいか'],
+  ['省エネ性能','太陽光発電やＺＥＨに興味があるか'],
+  ['その他','長期優良住宅に興味があるか'],
+  ['その他','家づくりに想いがあるか（なんでもいいではない）'],
+  ['デザイン','時を経ても美しい普遍的なデザインが好きか（流行に左右されない）'],
+  ['デザイン','自然素材が好きか'],
+  ['デザイン','広々とした空間が好きか'],
+  ['デザイン','大開口窓を配置し気持ちの良い空間が好きか'],
+  ['デザイン','パッシブデザインに共感できるか'],
+  ['デザイン','他にはない個性を重視するか（オリジナリティー）'],
+  ['デザイン','これまでの作品事例で好みのものが3つ以上あるか'],
+  ['施工','下請ではなく直接施工の違いを理解したか'],
+  ['施工','自社大工の良さを理解したか'],
+  ['施工','アフターメンテナンスに納得したか'],
+  ['会社規模','全国規模大手よりも地元工務店の良さを理解したか'],
+  ['会社規模','専属営業マンがいないことを好意的に理解したか'],
+  ['会社規模','デザイン・性能・技術が高水準でバランスよく保つことが大切と感じたか'],
+  ['会社規模','伝統・歴史のある会社と認知して頂けたか']
+];
+function rankFromScore(t){ return t>=63?'A':t>=53?'B':t>=43?'C':t>=33?'D':'E'; }
+var rankScores = new Array(RANK_ITEMS.length).fill(0);
+function rankDiagState(){ const n = rankScores.filter(v=>v>0).length; const total = rankScores.reduce((a,b)=>a+b,0); return {n, total, done: n===RANK_ITEMS.length, rank: n===RANK_ITEMS.length ? rankFromScore(total) : ''}; }
+function renderRankSheet(){
+  const el = document.getElementById('v-rank-sheet'); if(!el) return;
+  const st = rankDiagState();
+  const head = `<div class="rs-head"><span>回答 <b>${st.n}</b>/24</span><span>合計 <b>${st.total}</b>点</span><span>ランク <b class="rs-rank">${st.done?st.rank:'－'}</b></span>`
+    + `<span style="color:var(--ink-soft); font-size:12px;">${st.done?'ランク欄に入れました':'全部答えるとランク欄に入ります'}</span>`
+    + `<button type="button" class="rank-diag-btn" id="rs-clear" style="margin-left:auto; padding:3px 8px; font-size:12px;">回答を消す</button></div>`;
+  let h = '', prev = '';
+  RANK_ITEMS.forEach(([cat,q],i)=>{
+    if(cat!==prev){ h += `<div class="rs-cat">${escapeHtml(cat)}</div>`; prev = cat; }
+    const v = rankScores[i];
+    h += `<div class="rs-item"><div class="rs-q${v?'':' unans'}">${i+1}. ${escapeHtml(q)}</div><div class="rs-btns">`
+      + [[3,'当てはまる'],[2,'どちらとも'],[1,'当てはまらない']].map(([n,l])=>`<button type="button" data-i="${i}" data-v="${n}" class="${v===n?'on':''}">${n} ${l}</button>`).join('')
+      + `</div></div>`;
+  });
+  h += `<div class="rs-foot">基準：A 63〜72点 ／ B 53〜62点 ／ C 43〜52点 ／ D 33〜42点 ／ E 24〜32点（3＝当てはまる・2＝どちらともいえない・1＝当てはまらない）</div>` + head;
+  el.innerHTML = h;
+  updateRankDiagSummary();
+}
+function updateRankDiagSummary(){
+  const st = rankDiagState(); const el = document.getElementById('v-rank-diag-summary'); if(!el) return;
+  if(!st.n){ el.textContent = ''; return; }
+  const cur = document.getElementById('v-rank-letter').value;
+  el.innerHTML = st.done
+    ? `診断：<b>${st.total}点 → ${st.rank}</b>${cur!==st.rank?`<span style="color:#b04a3a;">（ランク欄は${escapeHtml(cur)}になっています）</span>`:''}`
+    : `診断途中：${st.n}/24 回答・${st.total}点`;
+}
+function setRankScores(arr){
+  rankScores = new Array(RANK_ITEMS.length).fill(0);
+  if(Array.isArray(arr)) arr.forEach((v,i)=>{ if(i<rankScores.length && [1,2,3].includes(Number(v))) rankScores[i] = Number(v); });
+  document.getElementById('v-rank-sheet').classList.add('hidden');
+  document.getElementById('v-rank-diag-btn').textContent = 'ランク診断（24項目で決める）';
+  renderRankSheet();
+}
+(function(){
+  const sheet = document.getElementById('v-rank-sheet'), btn = document.getElementById('v-rank-diag-btn');
+  btn.addEventListener('click', ()=>{ const open = sheet.classList.toggle('hidden') === false; btn.textContent = open ? 'ランク診断を閉じる' : 'ランク診断（24項目で決める）'; if(open) renderRankSheet(); });
+  sheet.addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    if(b.id==='rs-clear'){ rankScores = new Array(RANK_ITEMS.length).fill(0); renderRankSheet(); return; }
+    if(b.dataset.i==null) return;
+    const i = Number(b.dataset.i), v = Number(b.dataset.v);
+    rankScores[i] = rankScores[i]===v ? 0 : v;
+    const st = rankDiagState(); if(st.done) document.getElementById('v-rank-letter').value = st.rank;
+    const y = window.scrollY; renderRankSheet(); window.scrollTo(0, y);
+  });
+  document.getElementById('v-rank-letter').addEventListener('change', updateRankDiagSummary);
+  renderRankSheet();
+})();
+
 async function editRaijou(id){
   const rec = await getRecordById('raijou', id);
   if(!rec){ toast('データが見つかりませんでした'); return; }
@@ -4273,6 +4371,7 @@ async function editRaijou(id){
   const [rankLetter, rankNumber] = (rec.rank || '').split('-');
   if(rankLetter) document.getElementById('v-rank-letter').value = rankLetter;
   if(rankNumber) document.getElementById('v-rank-number').value = rankNumber;
+  setRankScores(rec.rankScores);
   document.getElementById('v-land').value = rec.land || '';
   document.getElementById('v-land').dispatchEvent(new Event('change'));
   document.getElementById('v-hopearea').value = rec.hopeArea || '';
@@ -4559,6 +4658,7 @@ document.getElementById('form-visit-submit-btn').addEventListener('click', async
     place: document.getElementById('v-place').value,
     staff: document.getElementById('v-staff').value,
     rank: `${rankLetter}-${rankNumber}`,
+    rankScores: rankScores.some(v=>v>0) ? rankScores.slice() : [],
     land: document.getElementById('v-land').value,
     hopeArea: document.getElementById('v-hopearea').value,
     trigger: vTriggerPicker.get()[0] || '',
@@ -4585,7 +4685,7 @@ document.getElementById('form-visit-submit-btn').addEventListener('click', async
       editingRaijouId = null;
       document.getElementById('form-visit-submit-btn').textContent = '来場情報を保存';
       document.getElementById('form-visit').reset();
-      selectedInterests = new Set(); renderInterestChips();
+      selectedInterests = new Set(); renderInterestChips(); setRankScores([]);
       toast('来場情報を更新しました');
       switchView('dash');
       return;
@@ -4596,7 +4696,7 @@ document.getElementById('form-visit-submit-btn').addEventListener('click', async
       pendingReservationId = null;
     }
     document.getElementById('form-visit').reset();
-    selectedInterests = new Set(); renderInterestChips();
+    selectedInterests = new Set(); renderInterestChips(); setRankScores([]);
     toast('来場情報を保存しました');
     switchView('dash');
   }catch(err){
