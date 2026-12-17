@@ -1111,6 +1111,11 @@
           </select>
         </div>
       </div>
+      <div id="st-site-fields" class="hidden full-w">
+        <label for="st-site">建設地<span style="font-weight:400; color:var(--ink-soft); font-size:11.5px;">（同じお客様の確認申請・長期ZEHに入力済みなら自動で入ります）</span></label>
+        <input type="text" id="st-site" placeholder="例：高崎市○○町123-4">
+        <div id="st-site-hint" style="font-size:12px; color:var(--ink-soft); margin-top:4px;"></div>
+      </div>
       <div id="st-subsidy-fields" class="hidden full-w">
         <div class="full-w" style="margin-top:8px;">
           <label>補助金の種類 <span style="color:#b33; font-weight:400; font-size:11.5px;">必須</span></label>
@@ -2812,7 +2817,7 @@ function buildSimpleCardDiv(kind, it){
   } else {
     div.innerHTML = `
       <div class="top"><span class="name">${it.name||''}</span><span class="date">${it.date||''}</span></div>
-      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}${stageSubsidyText(it)?' ／ '+escapeHtml(stageSubsidyText(it)):''}</div>
+      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}${stageSubsidyText(it)?' ／ '+escapeHtml(stageSubsidyText(it)):''}${it.site?' ／ 建設地:'+escapeHtml(it.site):''}</div>
     `;
   }
   const del = document.createElement('button'); del.className='del'; del.textContent='削除';
@@ -3469,6 +3474,25 @@ async function renderAgg(){
   html += `<h3 class="agg-sub">ステージの流れ</h3><div class="list-table-wrap"><table class="agg-table flow"><thead><tr><th>ステージ</th><th></th><th class="n">件数</th><th class="n">来場比</th><th class="n">前のステージから</th></tr></thead><tbody>`
     + flow.map(([st, v], i)=>`<tr${st === '請負契約' ? ' class="hl"' : ''}><td>${st}</td><td class="bd-bar"><span><i style="width:${Math.round(v / flowMax * 100)}%"></i></span></td><td class="n">${v}</td><td class="n">${i === 0 ? '' : fmtPct(v, raijou.length)}</td><td class="n">${i === 0 ? '' : fmtPct(v, flow[i - 1][1])}</td></tr>`).join('')
     + `</tbody></table></div>`;
+
+  // 確認申請・長期ZEHの建設地（市町村別）。建設地が空なら、同じお客様の確認申請・長期ZEHに入っている建設地を使う
+  {
+    const siteOf = p => { if((p.site||'').trim()) return p.site; const k = nameKey(p.name); const o = shinchokuAll.find(q=>(q.site||'').trim() && ['確認申請','長期・ZEH'].includes(q.stage) && sameNameKey(nameKey(q.name), k)); return o ? o.site : ''; };
+    const bySite = {};
+    shinchoku.filter(p=>p.stage === '確認申請' || p.stage === '長期・ZEH').forEach(p=>{
+      const st = siteOf(p), key = st ? areaOf(st) : '建設地未入力';
+      const g = bySite[key] = bySite[key] || { k:0, z:0 }; if(p.stage === '確認申請') g.k++; else g.z++;
+    });
+    const keys = Object.keys(bySite).sort((a,b)=>(a === '建設地未入力') - (b === '建設地未入力') || bySite[b].k - bySite[a].k || bySite[b].z - bySite[a].z || a.localeCompare(b, 'ja'));
+    const tk = keys.reduce((n,k)=>n + bySite[k].k, 0), tz = keys.reduce((n,k)=>n + bySite[k].z, 0);
+    const mk = Math.max(1, ...keys.filter(k=>k !== '建設地未入力').map(k=>bySite[k].k));
+    html += `<h3 class="agg-sub">確認申請の建設地（市町村別）</h3>`;
+    if(!keys.length) html += `<p class="bd-empty">この期間の確認申請・長期ZEHはありません</p>`;
+    else html += `<div class="list-table-wrap"><table class="agg-table"><thead><tr><th>市町村</th><th></th><th class="n">確認申請</th><th class="n">構成比</th><th class="n">長期・ZEH</th></tr></thead><tbody>`
+      + keys.map(k=>`<tr${k === '建設地未入力' ? ' style="color:var(--ink-soft);"' : ''}><td>${escapeHtml(k)}</td><td class="bd-bar"><span>${k === '建設地未入力' ? '' : `<i style="width:${Math.round(bySite[k].k / mk * 100)}%"></i>`}</span></td><td class="n">${bySite[k].k}</td><td class="n">${fmtPct(bySite[k].k, tk)}</td><td class="n">${bySite[k].z}</td></tr>`).join('')
+      + `<tr class="total"><td>合計</td><td></td><td class="n">${tk}</td><td class="n"></td><td class="n">${tz}</td></tr></tbody></table></div>`
+      + `<p class="agg-note">※進捗の確認申請・長期ZEHに入力した「建設地」から市町村を判定しています（同じお客様のどちらかに入っていれば両方に使います）。「建設地未入力」は、建設地の欄を追加する前の登録などです。進捗の一覧から編集して建設地を入れると、ここに反映されます。</p>`;
+  }
 
   // 担当者：今のスタッフ（STAFFの「その他」「不明」以外）は件数0でも表示。期間内に動きのある元スタッフ等も表示
   const CURRENT_STAFF = STAFF.filter(x=>x !== 'その他' && x !== '不明');
@@ -4251,7 +4275,7 @@ function switchView(name){
   moveNavGlider();
   if(name==='dash') renderDashboard();
   if(name==='agg') renderAgg();
-  if(name==='stage'){ editingStageId = null; stLinkCurrent = null; document.getElementById('form-stage-submit-btn').textContent = '進捗を保存'; populateNameSuggestions(); renderStageRecent(); document.getElementById('st-date').value = formatDateLocal(new Date()); updateStageFieldVisibility(); }
+  if(name==='stage'){ editingStageId = null; stSiteAuto = false; document.getElementById('st-site').value = ''; document.getElementById('st-site-hint').innerHTML = ''; stLinkCurrent = null; document.getElementById('form-stage-submit-btn').textContent = '進捗を保存'; populateNameSuggestions(); renderStageRecent(); document.getElementById('st-date').value = formatDateLocal(new Date()); updateStageFieldVisibility(); }
   if(name==='periods') renderPeriods();
   if(name==='visit'){ editingRaijouId = null; setRankScores([]); document.getElementById('form-visit-submit-btn').textContent = '来場情報を保存'; pendingReservationId = null; selectedInterests = new Set(); renderInterestChips(); document.getElementById('v-date').value = formatDateLocal(new Date()); document.getElementById('line-paste').value=''; document.getElementById('line-parse-result').textContent=''; document.getElementById('v-address').value=''; document.getElementById('v-landy').checked=false; document.getElementById('v-thanks-sent').checked=false; document.getElementById('v-reservation-booked-date').value=''; document.getElementById('v-reservation-method').value=''; document.getElementById('v-dm').value=''; document.getElementById('v-land').value=''; document.getElementById('v-hopearea').value=''; document.getElementById('v-hopearea-wrap').classList.add('hidden'); document.getElementById('v-trigger-other').value=''; vTriggerPicker.set([]); document.getElementById('v-deleted').checked=false; populateLinkedShiryouOptions(); }
   if(name==='shiryou'){ editingShiryouId = null; document.getElementById('form-shiryou-submit-btn').textContent = '資料請求情報を保存'; document.getElementById('s-date').value = formatDateLocal(new Date()); document.getElementById('mail-paste').value=''; document.getElementById('mail-parse-result').textContent=''; document.getElementById('s-media-other').value=''; document.getElementById('s-media-other-wrap').classList.add('hidden'); document.getElementById('s-land').value=''; document.getElementById('s-send1-actual').value=''; document.getElementById('s-send2-actual').value=''; document.getElementById('s-outofarea').checked=false; document.getElementById('s-pending').checked=false; document.getElementById('s-kubun').value=''; document.getElementById('s-send1-skip').checked=false; document.getElementById('s-send2-skip').checked=false; calcSendDates(); }
@@ -4427,6 +4451,7 @@ async function editStage(id){
   editingStageId = id;
   stLinkCurrent = { linkRaijouId: rec.linkRaijouId || '', linkShiryouId: rec.linkShiryouId || '', noVisitRecord: !!rec.noVisitRecord };
   document.getElementById('st-name').value = rec.name || '';
+  document.getElementById('st-site').value = rec.site || ''; stSiteAuto = false;
   if(rec.stage) document.getElementById('st-stage').value = rec.stage;
   document.getElementById('st-stage').dispatchEvent(new Event('change'));
   document.getElementById('st-date').value = rec.date || '';
@@ -5125,6 +5150,39 @@ async function autoFillContractTrigger(){
   }
 }
 
+// ===== 建設地（確認申請・長期ZEH） =====
+const SITE_STAGES = ['確認申請','長期・ZEH'];
+let stSiteAuto = false; // 自動で入れた値かどうか（名前を変えたら入れ直す）
+let stSiteSeq = 0;
+function setSiteHint(html){ const h = document.getElementById('st-site-hint'); if(h.innerHTML !== html) h.innerHTML = html; } // 同じ内容なら作り直さない（ボタンを押した瞬間に消えないように）
+async function autoFillStageSite(){
+  const wrap = document.getElementById('st-site-fields'), el = document.getElementById('st-site');
+  if(wrap.classList.contains('hidden')) return;
+  const seq = ++stSiteSeq;
+  const name = document.getElementById('st-name').value.trim(), k = nameKey(name);
+  if(k.length < 2){ if(stSiteAuto){ el.value = ''; stSiteAuto = false; } setSiteHint(''); return; }
+  const [all, raijouAll] = await Promise.all([getAll('shinchoku'), getAll('raijou')]);
+  if(seq !== stSiteSeq) return; // 途中で名前が変わったとき
+  const same = all.filter(r=>r.id !== editingStageId && sameNameKey(nameKey(r.name), k));
+  const prev = same.filter(r=>(r.site||'').trim()).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0];
+  const manual = el.value.trim() && !stSiteAuto; // 手で入れた値は上書きしない
+  if(!manual && prev){ el.value = prev.site; stSiteAuto = true; setSiteHint(`${escapeHtml(prev.stage||'')}（${escapeHtml(prev.date||'日付なし')}）に入力済みの建設地を入れました。違う場合は書き換えてください。`); return; }
+  if(!manual && stSiteAuto){ el.value = ''; stSiteAuto = false; }
+  // 参考：来場記録の現住所（建替なら現住所が建設地なので自動で入れる）
+  const rebuild = same.some(r=>r.landOption === '建替');
+  const link = same.find(r=>r.linkRaijouId);
+  const v = (link && raijouAll.find(r=>r.id === link.linkRaijouId)) || raijouAll.filter(r=>sameNameKey(nameKey(r.name), k)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))[0];
+  if(v && rebuild && v.address && !el.value.trim()){ el.value = v.address; stSiteAuto = true; setSiteHint('建替のため、来場記録の現住所を入れました。違う場合は書き換えてください。'); return; }
+  const parts = [];
+  if(v && v.address) parts.push(`<button type="button" class="btn-ghost st-site-use" data-v="${escapeHtml(v.address)}" style="padding:2px 8px; font-size:12px;">現住所を入れる</button> ${escapeHtml(v.address)}${rebuild?'（建替）':''}`);
+  if(v && v.hopeArea) parts.push(`希望エリア：${escapeHtml(v.hopeArea)}`);
+  setSiteHint(parts.length ? '参考（来場記録）：' + parts.join(' ／ ') : '');
+}
+document.getElementById('st-site').addEventListener('input', ()=>{ stSiteAuto = false; });
+document.getElementById('st-site-hint').addEventListener('click', e=>{ const b = e.target.closest('.st-site-use'); if(!b) return; document.getElementById('st-site').value = b.dataset.v; stSiteAuto = false; });
+document.getElementById('st-site-hint').addEventListener('mousedown', e=>{ if(e.target.closest('.st-site-use')) e.preventDefault(); }); // 名前欄のフォーカスを外さない
+document.getElementById('st-name').addEventListener('change', autoFillStageSite);
+
 function updateStageFieldVisibility(){
   const isContract = document.getElementById('st-stage').value === '請負契約';
   document.getElementById('st-contract-fields').classList.toggle('hidden', !isContract);
@@ -5139,6 +5197,10 @@ function updateStageFieldVisibility(){
     document.getElementById('st-land-option').value = '';
     document.getElementById('st-land-option-wrap').classList.add('hidden');
   }
+
+  const isSite = SITE_STAGES.includes(document.getElementById('st-stage').value);
+  document.getElementById('st-site-fields').classList.toggle('hidden', !isSite);
+  if(isSite) autoFillStageSite();
 
   const isSubsidy = document.getElementById('st-stage').value === '補助金';
   document.getElementById('st-subsidy-fields').classList.toggle('hidden', !isSubsidy);
@@ -5618,7 +5680,7 @@ async function renderStageRecent(){
     const div = document.createElement('div'); div.className = 'listitem';
     div.innerHTML = `
       <div class="top"><span class="name">${it.name||''}</span><span class="date">${it.date||''}</span></div>
-      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}${stageSubsidyText(it)?' ／ '+escapeHtml(stageSubsidyText(it)):''}</div>
+      <div class="meta">${it.stage||''} ／ ${stageStaffText(it)}${it.amount?' ／ '+formatAmountYen(it.amount):''}${it.trigger?' ／ きっかけ:'+it.trigger+(it.triggerOther?'('+it.triggerOther+')':''):''}${it.referral?' ／ 紹介経由':''}${stageLandText(it)?' ／ '+stageLandText(it):''}${stageSubsidyText(it)?' ／ '+escapeHtml(stageSubsidyText(it)):''}${it.site?' ／ 建設地:'+escapeHtml(it.site):''}</div>
     `;
     const del = document.createElement('button'); del.className='del'; del.textContent='削除';
     del.onclick = async ()=>{ if(await customConfirm(it.name+'の進捗記録を削除しますか')){ await deleteRecord('shinchoku', it.id); renderStageRecent(); } };
@@ -5655,7 +5717,8 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
     landOption: document.getElementById('st-land-option').value,
     appointmentStaff: document.getElementById('st-appointment-staff').value,
     executionStaff: document.getElementById('st-execution-staff').value,
-    subsidyType, subsidyOther
+    subsidyType, subsidyOther,
+    site: SITE_STAGES.includes(stage) ? document.getElementById('st-site').value.trim() : ''
   };
   // 請負契約で結びつけの欄が出ているときは、その選択を保存する
   if(stage === '請負契約' && !document.getElementById('st-link-wrap').classList.contains('hidden')) Object.assign(rec, linkPatchFrom(document.getElementById('st-link').value));
@@ -5675,6 +5738,8 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
       document.getElementById('st-land-option-wrap').classList.add('hidden');
       document.getElementById('st-appointment-fields').classList.add('hidden');
       document.getElementById('st-subsidy-fields').classList.add('hidden');
+    document.getElementById('st-site-fields').classList.add('hidden'); stSiteAuto = false;
+      document.getElementById('st-site-fields').classList.add('hidden'); stSiteAuto = false;
       document.getElementById('st-subsidy-other-wrap').classList.add('hidden');
       toast('進捗を更新しました');
       renderStageRecent();
@@ -5689,6 +5754,7 @@ document.getElementById('form-stage-submit-btn').addEventListener('click', async
     document.getElementById('st-land-option-wrap').classList.add('hidden');
     document.getElementById('st-appointment-fields').classList.add('hidden');
     document.getElementById('st-subsidy-fields').classList.add('hidden');
+    document.getElementById('st-site-fields').classList.add('hidden'); stSiteAuto = false;
     document.getElementById('st-subsidy-other-wrap').classList.add('hidden');
     toast('進捗を保存しました');
     renderStageRecent();
